@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1.7
+# One image for all PromoOps Python services; the command selects the process (ADR-0001).
+
+FROM python:3.13-slim-bookworm AS build
+COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+WORKDIR /app
+# Dependencies first (cached layer), then the project itself. --frozen: uv.lock is the source of truth.
+COPY pyproject.toml uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
+COPY README.md alembic.ini ./
+COPY src ./src
+COPY database ./database
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
+
+FROM python:3.13-slim-bookworm AS runtime
+RUN groupadd --system --gid 10001 promoops \
+ && useradd --system --uid 10001 --gid promoops --no-create-home --shell /usr/sbin/nologin promoops
+WORKDIR /app
+COPY --from=build --chown=root:root /app /app
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PROMOOPS_BIND_HOST=0.0.0.0
+USER 10001:10001
+# Default: inventory MCP server. Compose/Kubernetes override the command per service.
+EXPOSE 8101
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
+  CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PROMOOPS_PORT\",\"8101\")}/health/live', timeout=2)"
+CMD ["python", "-m", "promoops.mcp_servers.inventory"]

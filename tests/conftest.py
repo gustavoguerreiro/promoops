@@ -1,0 +1,208 @@
+"""Shared fixtures.
+
+- RSA key pair + JWKS + token minting: tokens are really signed and really verified. Only the JWKS
+  *network fetch* is replaced by an httpx MockTransport (TEST_STRATEGY.md, "Tokens in tests").
+- PostgreSQL: a real postgres:17 container via Testcontainers, migrated with Alembic and seeded.
+"""
+
+import base64
+import shutil
+import subprocess
+import threading
+import time
+import uuid
+from collections.abc import AsyncIterator, Callable, Iterator
+from typing import Any
+
+import httpx
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from promoops.config import Settings
+from promoops.db.session import create_engine, create_session_factory
+from promoops.security.jwt import JwksCache, JwtValidator
+
+TEST_ISSUER = "http://idp.test/realms/promoops"
+TEST_JWKS_URL = "http://idp.test/realms/promoops/protocol/openid-connect/certs"
+TEST_KID = "test-key-1"
+
+
+def _b64(n: int) -> str:
+    raw = n.to_bytes((n.bit_length() + 7) // 8, "big")
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+@pytest.fixture(scope="session")
+def rsa_key() -> rsa.RSAPrivateKey:
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+@pytest.fixture(scope="session")
+def jwks(rsa_key: rsa.RSAPrivateKey) -> dict[str, Any]:
+    numbers = rsa_key.public_key().public_numbers()
+    return {
+        "keys": [
+            {
+                "kty": "RSA",
+                "kid": TEST_KID,
+                "use": "sig",
+                "alg": "RS256",
+                "n": _b64(numbers.n),
+                "e": _b64(numbers.e),
+            }
+        ]
+    }
+
+
+class JwksServer:
+    """Counts fetches so tests can assert the refresh rate limit."""
+
+    def __init__(self, jwks: dict[str, Any]) -> None:
+        self.jwks = jwks
+        self.fetches = 0
+        self.fail = False
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.fetches += 1
+        if self.fail:
+            return httpx.Response(503)
+        if str(request.url) != TEST_JWKS_URL:
+            return httpx.Response(404)
+        return httpx.Response(200, json=self.jwks)
+
+
+@pytest.fixture
+def jwks_server(jwks: dict[str, Any]) -> JwksServer:
+    return JwksServer(jwks)
+
+
+@pytest.fixture
+def jwks_http(jwks_server: JwksServer) -> httpx.AsyncClient:
+    return httpx.AsyncClient(transport=httpx.MockTransport(jwks_server.handler))
+
+
+TokenFactory = Callable[..., str]
+
+
+@pytest.fixture(scope="session")
+def make_token(rsa_key: rsa.RSAPrivateKey) -> TokenFactory:
+    def factory(
+        *,
+        audience: str | list[str] | None,
+        scope: str = "inventory:read",
+        issuer: str = TEST_ISSUER,
+        subject: str = "service-account-demo-agent",
+        expires_in: int = 300,
+        not_before: int | None = None,
+        kid: str | None = TEST_KID,
+        key: Any = None,
+        algorithm: str = "RS256",
+        drop: tuple[str, ...] = (),
+        token_type: str = "Bearer",  # noqa: S107
+    ) -> str:
+        now = int(time.time())
+        claims: dict[str, Any] = {
+            "iss": issuer,
+            "sub": subject,
+            "aud": audience,
+            "iat": now,
+            "exp": now + expires_in,
+            "azp": "promoops-demo-agent",
+            "scope": scope,
+            "jti": str(uuid.uuid4()),
+            "typ": token_type,
+        }
+        if audience is None:
+            claims.pop("aud")
+        if not_before is not None:
+            claims["nbf"] = not_before
+        for name in drop:
+            claims.pop(name, None)
+        headers = {"kid": kid} if kid else {}
+        return jwt.encode(claims, key if key is not None else rsa_key, algorithm=algorithm, headers=headers)
+
+    return factory
+
+
+def make_validator(audience: str, http: httpx.AsyncClient, **kwargs: Any) -> JwtValidator:
+    return JwtValidator(
+        issuer=TEST_ISSUER,
+        audience=audience,
+        jwks=JwksCache(TEST_JWKS_URL, http, **kwargs),
+        leeway_seconds=30,
+    )
+
+
+# --------------------------------------------------------------------------------------- database
+
+
+def _docker_available() -> bool:
+    if shutil.which("docker") is None:
+        return False
+    try:
+        probe = subprocess.run(["docker", "info"], capture_output=True, timeout=20, check=False)  # noqa: S607
+        return probe.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+@pytest.fixture(scope="session")
+def database_url() -> Iterator[str]:
+    if not _docker_available():
+        pytest.skip("Docker daemon not available: PostgreSQL-backed tests skipped (not passed).")
+    from testcontainers.community.postgres import PostgresContainer
+
+    with PostgresContainer("postgres:17-alpine", driver="asyncpg") as pg:
+        url = pg.get_connection_url()
+        _run_migrations(url)
+        yield url
+
+
+def _run_migrations(url: str) -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    cfg = Config("alembic.ini")
+    cfg.attributes["database_url"] = url
+    # env.py uses asyncio.run(); run it on a separate thread so it never collides with pytest's loop.
+    errors: list[BaseException] = []
+
+    def target() -> None:
+        try:
+            command.upgrade(cfg, "head")
+        except BaseException as exc:  # noqa: BLE001  # re-raised on the main thread below
+            errors.append(exc)
+
+    thread = threading.Thread(target=target)
+    thread.start()
+    thread.join()
+    if errors:
+        raise errors[0]
+
+
+@pytest.fixture(scope="session")
+async def engine(database_url: str) -> AsyncIterator[AsyncEngine]:
+    eng = create_engine(database_url, statement_timeout_ms=2000)
+    yield eng
+    await eng.dispose()
+
+
+@pytest.fixture(scope="session")
+async def session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    from promoops.db.seed import seed
+
+    factory = create_session_factory(engine)
+    await seed(factory)
+    return factory
+
+
+def make_settings(database_url: str, **overrides: Any) -> Settings:
+    values: dict[str, Any] = {
+        "database_url": database_url,
+        "oidc_issuer": TEST_ISSUER,
+        "oidc_jwks_url": TEST_JWKS_URL,
+    }
+    values.update(overrides)
+    return Settings(_env_file=None, **values)  # type: ignore[call-arg]

@@ -1,0 +1,48 @@
+"""Runtime configuration, loaded from environment variables prefixed with ``PROMOOPS_``.
+
+Required values have no defaults on purpose: a service started without them fails fast
+instead of silently connecting to the wrong database or trusting the wrong issuer.
+"""
+
+from functools import lru_cache
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="PROMOOPS_", env_file=".env", extra="ignore")
+
+    # --- Database -------------------------------------------------------------------------
+    database_url: SecretStr = Field(description="SQLAlchemy async URL, e.g. postgresql+asyncpg://...")
+    db_statement_timeout_ms: int = Field(default=2000, ge=100, le=60_000)
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+
+    # --- Identity (OIDC / OAuth resource server) ----------------------------------------------
+    oidc_issuer: str = Field(description="Exact expected `iss` claim.")
+    # Pinned JWKS location. Never derived from token contents (prevents attacker-chosen key URLs).
+    oidc_jwks_url: str
+    jwt_leeway_seconds: int = Field(default=30, ge=0, le=120)
+    jwks_cache_ttl_seconds: int = Field(default=600, ge=30)
+    jwks_min_refresh_interval_seconds: int = Field(default=30, ge=1)
+
+    # --- Inventory MCP server ----------------------------------------------------------------
+    inventory_mcp_resource: str = Field(
+        default="http://localhost:8101/mcp",
+        description="Canonical resource URI of the inventory MCP server; tokens must carry it in `aud`.",
+    )
+    # Exact values by default: the SDK's ":*" wildcard is a prefix match (security review I-2).
+    inventory_mcp_allowed_hosts: list[str] = ["localhost:8101", "127.0.0.1:8101"]
+    inventory_mcp_allowed_origins: list[str] = ["http://localhost:8101", "http://127.0.0.1:8101"]
+    inventory_stale_after_hours: int = Field(default=24, ge=1, le=24 * 30)
+    tool_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
+
+    # --- API ------------------------------------------------------------------------------------
+    api_audience: str = "promoops-api"
+
+    log_level: str = "INFO"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg,unused-ignore]  # values come from the environment

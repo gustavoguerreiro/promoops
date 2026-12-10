@@ -1,0 +1,95 @@
+import json
+import logging
+
+import pytest
+from pydantic import ValidationError
+
+from promoops.audit import sanitize_arguments
+from promoops.inventory.schemas import StockAvailabilityQuery
+from promoops.log import JsonFormatter, redact
+
+
+@pytest.mark.parametrize(
+    "sku",
+    [
+        "wb-100-blue",  # lower case: no silent normalization
+        "WB-100'; DROP TABLE products;--",
+        "WB-100 OR 1=1",
+        "../../etc/passwd",
+        "WB_100",
+        "A",
+        "A" * 65,
+        "",
+    ],
+)
+def test_sku_rejected(sku: str) -> None:
+    with pytest.raises(ValidationError):
+        StockAvailabilityQuery(sku=sku, quantity=1)
+
+
+@pytest.mark.parametrize("quantity", [0, -1, 1_000_001])
+def test_quantity_bounds(quantity: int) -> None:
+    with pytest.raises(ValidationError):
+        StockAvailabilityQuery(sku="WB-100-BLUE", quantity=quantity)
+
+
+def test_warehouse_filter_rules() -> None:
+    assert StockAvailabilityQuery(sku="WB-100-BLUE", quantity=1, warehouse_codes=["ORL-01"]).warehouse_codes
+    with pytest.raises(ValidationError, match="unique"):
+        StockAvailabilityQuery(sku="WB-100-BLUE", quantity=1, warehouse_codes=["ORL-01", "ORL-01"])
+    with pytest.raises(ValidationError):
+        StockAvailabilityQuery(sku="WB-100-BLUE", quantity=1, warehouse_codes=["orl-01"])
+    with pytest.raises(ValidationError):
+        StockAvailabilityQuery(
+            sku="WB-100-BLUE", quantity=1, warehouse_codes=[f"AA{chr(65 + i)}-01" for i in range(11)]
+        )
+
+
+def test_extra_fields_forbidden() -> None:
+    with pytest.raises(ValidationError):
+        StockAvailabilityQuery.model_validate({"sku": "WB-100-BLUE", "quantity": 1, "sql": "SELECT 1"})
+
+
+def test_redact_removes_tokens_and_secrets() -> None:
+    jwt_like = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhYmMifQ.c2lnbmF0dXJl"
+    text = f"Authorization: Bearer {jwt_like} client_secret=s3cr3t password=hunter2 raw={jwt_like}"
+    out = redact(text)
+    assert jwt_like not in out and "s3cr3t" not in out and "hunter2" not in out
+
+
+def test_json_formatter_redacts_extra_fields() -> None:
+    record = logging.LogRecord("t", logging.INFO, __file__, 1, "token=%s", ("abc.def",), None)
+    record.authorization = "Bearer xyz"
+    record.details = {"password": "p", "sku": "WB-100-BLUE"}
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["authorization"] == "[REDACTED]"
+    assert payload["details"] == {"password": "[REDACTED]", "sku": "WB-100-BLUE"}
+    assert "abc.def" not in payload["msg"]
+
+
+def test_audit_argument_sanitization() -> None:
+    out = sanitize_arguments({"sku": "X" * 500, "warehouse_codes": ["A"] * 50, "obj": {"nested": 1}})
+    assert len(out["sku"]) == 128
+    assert len(out["warehouse_codes"]) == 20
+    assert isinstance(out["obj"], str)
+
+
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [
+        ("connect failed postgresql+asyncpg://promoops:S3cretPw@postgres:5432/promoops", "S3cretPw"),
+        ('payload {"password": "abc123", "sku": "X"}', "abc123"),
+        ("Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz"),
+        ("{'client_secret': 'zzz999'}", "zzz999"),
+    ],
+)
+def test_redaction_gaps_from_security_review(text: str, secret: str) -> None:
+    """Regression for security review L-3."""
+    assert secret not in redact(text)
+
+
+def test_list_extras_are_redacted() -> None:
+    record = logging.LogRecord("t", logging.INFO, __file__, 1, "m", (), None)
+    record.items = ["Bearer abc.def.ghi", "plain"]
+    payload = json.loads(JsonFormatter().format(record))
+    assert "abc.def.ghi" not in json.dumps(payload)

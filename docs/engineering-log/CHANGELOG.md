@@ -1,0 +1,49 @@
+# Engineering Changelog
+
+## 2026-12-10: Phase 0 (research, specs) and Phase 1 (secure MCP vertical slice)
+
+**Specs:** `specs/*`, ADR-0001…0006, `docs/security/*`, `docs/mcp/compatibility-policy.md`.
+
+**Key decisions:**
+- MCP SDK 2.3.0 / protocol 2026-07-28 (ADR-0002).
+- No gateway (ADR-0003).
+- Keycloak with local JWT validation and scope-bound audiences (ADR-0004).
+- A single Python distribution (ADR-0001).
+
+### Implemented
+- inventory-mcp: `check_stock_availability` over Streamable HTTP, an OAuth resource server, transport security, and an audit trail.
+- Inventory domain rules, service and repository; the Alembic migration `0001`; idempotent seed data.
+- FastAPI availability endpoint sharing the service; RFC 9457 errors; correlation-ID middleware; JSON logs with redaction.
+- Typed MCP client and demo. Docker image, Compose stack, Keycloak realm-as-code, Makefile, generated local secrets.
+
+### Commands executed and results (development machine, Windows 11, Docker Desktop 29.8)
+| Command | Result |
+|---|---|
+| `uv run ruff check .` / `ruff format --check .` | All checks passed |
+| `uv run mypy` (strict, `src/`) | No issues in 28 files |
+| `make test` | 112 passed, 6 deselected (E2E), coverage 82% total (domain 96%, service 97%, jwt 97%, MCP server 95%, API 95%) |
+| `make up` | All services healthy (postgres, keycloak 26.4, migrate exited 0, inventory-mcp, api) |
+| `make seed` | 5 warehouses, 10 variants, 18 inventory levels |
+| `make demo` | All 7 steps completed, including 401 (no token) and 403 (no scope) with real Keycloak tokens |
+| `make test-e2e` | 6 passed |
+| Mutation check (PyJWT `verify_aud` disabled) | Before fix D-01: wrong-audience tokens accepted at the MCP transport. After the fix: still rejected (SDK layer) |
+
+### Defects found and fixed
+D-01…D-07 in `docs/interview/FAILURES_AND_FIXES.md`. Review findings are in `docs/reviews/phase-1-review.md`.
+
+### Independent review and fixes (same day)
+- Two separate reviewer subagents (correctness, adversarial security) produced 14 + 17 findings. After de-duplication, every one was verified against the code or a reproduction.
+- Fixed:
+  - F-01/L-1: audit fail-open;
+  - L-3: redaction gaps;
+  - L-4: token `typ` check;
+  - F-03/F-07/F-14: spec drift;
+  - F-04/F-11/L-6: weak tests;
+  - F-05: timeouts;
+  - F-09: 404 problem+json;
+  - F-10: client error codes;
+  - F-12: undeclared dependency;
+  - F-13: compose ordering;
+  - I-2: exact host defaults.
+- Deferred with documentation: M-1 (durable audit of rejections), L-2 (DB superuser role), I-4 (Swagger CDN).
+- Post-fix: `make lint` clean, `make typecheck` clean, `make test` **129 passed**, `make test-e2e` **6 passed**, `make demo` complete after a rebuild.
