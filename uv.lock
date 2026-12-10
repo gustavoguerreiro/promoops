@@ -5,6 +5,7 @@ requires-python = "==3.13.*"
 [manifest]
 members = [
     "promoops",
+    "promoops-carrier-sim",
     "promoops-legacy-erp-sim",
 ]
 
@@ -748,6 +749,7 @@ dependencies = [
 dev = [
     { name = "asyncpg-stubs" },
     { name = "mypy" },
+    { name = "promoops-carrier-sim" },
     { name = "promoops-legacy-erp-sim" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -777,12 +779,30 @@ requires-dist = [
 dev = [
     { name = "asyncpg-stubs", specifier = ">=0.32.0" },
     { name = "mypy", specifier = ">=2.4.1" },
+    { name = "promoops-carrier-sim", editable = "integrations/carrier-api" },
     { name = "promoops-legacy-erp-sim", editable = "integrations/legacy-erp" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-asyncio", specifier = ">=1.5.0" },
     { name = "pytest-cov", specifier = ">=6.0" },
     { name = "ruff", specifier = ">=0.17.7" },
     { name = "testcontainers", extras = ["postgres"], specifier = ">=4.15.0" },
+]
+
+[[package]]
+name = "promoops-carrier-sim"
+version = "0.1.0"
+source = { editable = "integrations/carrier-api" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "tzdata" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.166.0" },
+    { name = "tzdata", specifier = ">=2025.2" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.56.0" },
 ]
 
 [[package]]

@@ -31,6 +31,12 @@
 - Warehouse selection ignores shipping distance. Proximity arrives with the logistics integration.
 - The REST API has no client in Keycloak that obtains the `promoops-api` audience yet. API auth is verified with locally minted tokens in tests, not with Keycloak.
 
+- Freight is quoted per origin warehouse. Combining a split-shipment allocation plan with several per-origin quotes is Phase 3 (the quotation workflow).
+- The business calendar's holidays come from configuration (`PROMOOPS_BUSINESS_HOLIDAYS`); there is no holiday table yet. Carrier transit days are trusted as business days.
+- The carrier simulator's 429 trigger (destination 00429) alternates per process, like the ERP's flaky 503.
+
+- Check constraints created by migrations 0001/0002 carry a doubled `ck_<table>_` prefix in the database (Alembic naming convention applied twice). This is harmless; 0003 onwards uses `op.f()`. A rename migration can clean it up.
+
 ## Testing
 - Tests that need PostgreSQL are skipped with an explicit reason if Docker is unavailable.
 - JWKS fetching is replaced by an in-memory transport in the unit, contract and API suites. Real Keycloak JWKS is covered only by `make test-e2e`.

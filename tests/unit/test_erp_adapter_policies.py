@@ -17,8 +17,8 @@ from promoops.integrations.legacy_erp import (
     ErpError,
     ErpUnavailableError,
     LegacyErpClient,
-    RetryPolicy,
 )
+from promoops.integrations.resilience import RetryPolicy
 from promoops.log import configure_logging
 from tests.conftest import ERP_WSDL
 

@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1.7
+# Carrier REST simulator image. Build context: repository root (needs the workspace lockfile).
+
+FROM python:3.13-slim-bookworm AS build
+COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
+WORKDIR /app
+COPY pyproject.toml uv.lock README.md ./
+COPY integrations/legacy-erp/pyproject.toml integrations/legacy-erp/pyproject.toml
+COPY integrations/carrier-api/pyproject.toml integrations/carrier-api/pyproject.toml
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --package promoops-carrier-sim --no-install-workspace
+COPY integrations/carrier-api/src integrations/carrier-api/src
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --package promoops-carrier-sim
+
+FROM python:3.13-slim-bookworm AS runtime
+RUN groupadd --system --gid 10003 carrier \
+ && useradd --system --uid 10003 --gid carrier --no-create-home --shell /usr/sbin/nologin carrier
+WORKDIR /app
+COPY --from=build /app/.venv /app/.venv
+COPY --from=build /app/integrations/carrier-api/src /app/integrations/carrier-api/src
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    CARRIER_SIM_BIND_HOST=0.0.0.0 CARRIER_SIM_PORT=8202
+USER 10003:10003
+EXPOSE 8202
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8202/health', timeout=2)"
+CMD ["python", "-m", "carrier_sim"]

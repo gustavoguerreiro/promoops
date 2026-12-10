@@ -23,6 +23,7 @@ from promoops.clients.inventory_mcp import (
 
 MCP_URL = os.environ.get("DEMO_MCP_URL", "http://localhost:8101/mcp")
 ORDERS_MCP_URL = os.environ.get("DEMO_ORDERS_MCP_URL", "http://localhost:8102/mcp")
+LOGISTICS_MCP_URL = os.environ.get("DEMO_LOGISTICS_MCP_URL", "http://localhost:8103/mcp")
 TOKEN_URL = os.environ.get(
     "DEMO_TOKEN_URL", "http://localhost:8180/realms/promoops/protocol/openid-connect/token"
 )
@@ -119,6 +120,7 @@ async def run() -> None:
         print(f"HTTP {resp.status_code}; WWW-Authenticate: {resp.headers.get('www-authenticate')}")
 
     await orders_demo(agent, token)
+    await logistics_demo(agent)
     print("\nDemo complete. Each call above is recorded in the tool_invocations table.")
 
 
@@ -195,6 +197,50 @@ async def orders_demo(agent: ClientCredentials, inventory_token: str) -> None:
 
 def main() -> None:
     asyncio.run(run())
+
+
+async def logistics_demo(agent: ClientCredentials) -> None:
+    """Phase 2b: logistics-mcp -> carrier REST simulator, with our business calendar."""
+    creds = ClientCredentials(agent.token_url, agent.client_id, agent.client_secret, "logistics:read")
+    _header("15. Separate token for logistics-mcp (scope=logistics:read)")
+    token = await fetch_client_credentials_token(creds)
+    print("token acquired (value not printed)")
+
+    async with (
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http,
+        Client(streamable_http_client(LOGISTICS_MCP_URL, http_client=http)) as client,
+    ):
+        _header("16. Freight to Miami for 2,000 bottles from ORL-01 (~1,100 lb, 50 cartons)")
+        args = {
+            "origin_warehouse_code": "ORL-01",
+            "destination_postal_code": "33101",
+            "total_weight_lb": "1100.0",
+            "package_count": 50,
+        }
+        quote = (await client.call_tool("calculate_shipping_cost", args)).structured_content
+        assert quote is not None
+        print(f"origin ZIP from master data: {quote['origin_postal_code']}")
+        for q in quote["quotes"]:
+            print(
+                f"  {q['service_level']:<9} {q['amount']:>9} {q['currency']}  ship {q['ship_date']} "
+                f"-> deliver {q['estimated_delivery_date']} ({q['transit_business_days']} business days)"
+            )
+
+        _header("17. Track PZ0000000004 (carrier event text contains an injection attempt)")
+        shipment = (
+            await client.call_tool("track_shipment", {"tracking_number": "PZ0000000004"})
+        ).structured_content
+        assert shipment is not None
+        print(f"status={shipment['status']} reason={shipment['exception_reason']} late={shipment['is_late']}")
+        print(f"  last event (untrusted data): {shipment['last_event']['description'][:70]}...")
+
+        _header("18. Carrier failure modes (simulated)")
+        for zip_code, label in (("00430", "429 with Retry-After 30s"), ("00422", "schema-invalid payload")):
+            result = await client.call_tool(
+                "calculate_shipping_cost", {**args, "destination_postal_code": zip_code}
+            )
+            text = " ".join(c.text for c in result.content if isinstance(c, TextContent))
+            print(f"  {label}: {text.split(': ', 1)[-1].split(':')[0]}")
 
 
 if __name__ == "__main__":

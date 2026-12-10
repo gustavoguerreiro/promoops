@@ -4,9 +4,11 @@ Required values have no defaults on purpose: a service started without them fail
 instead of silently connecting to the wrong database or trusting the wrong issuer.
 """
 
+from datetime import date
 from functools import lru_cache
+from typing import Self
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -52,10 +54,42 @@ class Settings(BaseSettings):
     business_time_zone: str = "America/New_York"  # calendar used to judge "late"
     erp_time_zone: str = "America/New_York"  # zone of the ERP's zone-less local timestamps
 
+    # --- Logistics MCP server + carrier adapter -------------------------------------------------
+    logistics_mcp_resource: str = "http://localhost:8103/mcp"
+    logistics_mcp_allowed_hosts: list[str] = ["localhost:8103", "127.0.0.1:8103"]
+    logistics_mcp_allowed_origins: list[str] = ["http://localhost:8103", "http://127.0.0.1:8103"]
+    logistics_tool_timeout_seconds: float = Field(default=12.0, gt=0, le=60)
+    carrier_base_url: str = "http://localhost:8202"
+    carrier_api_key: SecretStr = SecretStr("")
+    carrier_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
+    carrier_max_retries: int = Field(default=2, ge=0, le=5)
+    carrier_max_retry_after_seconds: float = Field(default=2.0, ge=0, le=10)
+    business_holidays: list[date] = []
+
     # --- API ------------------------------------------------------------------------------------
     api_audience: str = "promoops-api"
 
     log_level: str = "INFO"
+
+    @model_validator(mode="after")
+    def _upstream_budgets_fit_tool_timeouts(self) -> Self:
+        """An upstream's worst case must finish before the tool deadline; otherwise the opaque TIMEOUT hides
+        the precise upstream error code (review R2b-10)."""
+        erp = _worst_case_seconds(self.erp_timeout_seconds, self.erp_max_retries, 2.0)
+        carrier = _worst_case_seconds(
+            self.carrier_timeout_seconds,
+            self.carrier_max_retries,
+            max(self.carrier_max_retry_after_seconds, 2.0),
+        )
+        if erp >= self.orders_tool_timeout_seconds:
+            raise ValueError(f"ERP worst case {erp}s must be below orders_tool_timeout_seconds")
+        if carrier >= self.logistics_tool_timeout_seconds:
+            raise ValueError(f"carrier worst case {carrier}s must be below logistics_tool_timeout_seconds")
+        return self
+
+
+def _worst_case_seconds(timeout: float, retries: int, max_wait: float) -> float:
+    return (1 + retries) * timeout + retries * max_wait
 
 
 @lru_cache(maxsize=1)

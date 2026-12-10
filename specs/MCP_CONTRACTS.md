@@ -108,12 +108,27 @@ Resource URI (local default): `http://localhost:8102/mcp`. Server-wide and per-t
 
 **Not yet:** customer scoping. `orders:read` sees every customer's orders until Phase 4 introduces customer assignments.
 
+## logistics-mcp: Phase 2b (implemented)
+
+Resource URI (local default): `http://localhost:8103/mcp`. Scope: `logistics:read`. Backed by the simulated carrier REST API. The full contract is in [`features/2b-carrier-rest-logistics.md`](features/2b-carrier-rest-logistics.md).
+
+| Tool | Input | Notes |
+|---|---|---|
+| `calculate_shipping_cost` | `origin_warehouse_code`, `destination_postal_code` (5-digit ZIP), `total_weight_lb` (Decimal, 1 decimal place, 0 < w ≤ 20,000), `package_count` (1–500), `ship_date` (optional, today..+60 days) | Origin ZIP resolved from warehouse master data. Quotes are cheapest first, with Decimal amounts and an estimated delivery date from our business calendar |
+| `estimate_delivery_date` | origin, destination, `service_level`, optional `ship_date` | Non-business ship dates roll forward (noted in `assumptions`) |
+| `track_shipment` | `tracking_number` (`^PZ[0-9]{10}$`) | `is_late` and `business_days_late` judged against our business date. Event descriptions are untrusted |
+| `list_shipment_exceptions` | `limit` 1–100 | Shipments in EXCEPTION status |
+
+**Errors:**
+- Carrier failures, audited as `upstream_error`: `CARRIER_RATE_LIMITED`, `CARRIER_UNAVAILABLE`, `CARRIER_TIMEOUT`, `CARRIER_BAD_RESPONSE`, `CARRIER_ERROR`.
+- Caller-facing, audited as `tool_error`: `UNKNOWN_WAREHOUSE`, `UNSERVICEABLE_DESTINATION`, `SHIPMENT_NOT_FOUND`, `INVALID_ARGUMENT`.
+- Common: `FORBIDDEN`, `TIMEOUT`, `INTERNAL_ERROR`.
+
 ## Planned servers (Phase 2+)
 
 | Server | Tools | Scopes |
 |---|---|---|
 | orders-mcp (Phase 4 additions) | `create_purchase_order_draft`, `submit_purchase_order_for_approval`, `submit_approved_purchase_order` | `orders:draft`, `orders:request_approval`, `orders:execute` |
-| logistics-mcp | `track_shipment`, `calculate_shipping_cost`, `estimate_delivery_date`, `list_shipment_exceptions` | `logistics:read` |
 | catalog-mcp | `search_products`, `get_product_details`, `get_decoration_options`, `calculate_product_quote`, `get_product_artwork` | `catalog:read` |
 | crm-mcp | `get_customer_profile`, `get_customer_order_history`, `create_support_ticket` | `crm:read`, `crm:tickets:create` |
 

@@ -45,6 +45,15 @@ Every entry below actually happened in this repository, with the evidence named.
 - **What failed:** `ZoneInfo("America/New_York")` raised `ZoneInfoNotFoundError` on Windows, which has no system tz database.
 - **Fix:** depend on `tzdata` in both the application and the simulator.
 
+## D-13: A 65 KB gzip body walked past a 256 KB size cap (security, found by the independent reviewer, Phase 2b)
+- **What failed:** both adapters capped responses while reading `aiter_bytes()`, which yields **decompressed** chunks. httpx advertises `gzip, deflate` by default, so a hostile upstream could send a tiny compressed body that inflated to tens of megabytes in one synchronous call, before any check ran.
+- **Fix:** request `Accept-Encoding: identity`, refuse any other `Content-Encoding`, and count raw bytes (`aiter_raw()`). A related trap: `aiter_raw()` raises on responses that are already buffered in memory, which in-process test transports produce, so that case is handled explicitly.
+- **Lesson:** a size limit has to be enforced on the representation actually held in memory, and compression changes what that is.
+
+## D-14: The "fix" for the simulator body cap returned 400, not 413 (Phase 2b)
+- **What failed:** raising an exception from a wrapped ASGI `receive` to abort oversized uploads looked right, but FastAPI catches every exception while parsing a body and answers 400.
+- **Fix:** read the body up to the cap *before* invoking the app, then replay it. The regression test asserted the exact status code, which is why the mistake surfaced immediately.
+
 ## D-12: One Keycloak token could unlock two MCP servers (security, found by the independent reviewer, Phase 2a)
 - **What failed:** audience mappers live on scopes. A client requesting `inventory:read orders:read` got a token with **both** audiences, and each server accepted it because "aud contains me" held for both. A token leaked from one server could be replayed against the other.
 - **Fix:** MCP servers require `aud` to be exactly themselves (`exclusive_audience`). Proven with unit, contract and E2E tests against real Keycloak.

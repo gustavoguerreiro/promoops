@@ -20,8 +20,8 @@ from promoops.integrations.legacy_erp import (
     ErpTimeoutError,
     ErpUnavailableError,
     LegacyErpClient,
-    RetryPolicy,
 )
+from promoops.integrations.resilience import RetryPolicy
 from promoops.orders.domain import Lifecycle, OrderNotFoundError
 from tests.conftest import ERP_TEST_PASSWORD, ERP_TEST_USER, ERP_WSDL, REPO_ROOT, free_port
 

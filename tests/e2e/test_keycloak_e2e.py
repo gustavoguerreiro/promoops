@@ -213,3 +213,33 @@ async def test_token_with_both_scopes_rejected_by_both_servers() -> None:
     assert isinstance(aud, list) and len(aud) == 2
     assert (await _tools_list(MCP_URL, token)).status_code == 401
     assert (await _tools_list(ORDERS_URL, token)).status_code == 401
+
+
+LOGISTICS_URL = os.environ.get("DEMO_LOGISTICS_MCP_URL", "http://localhost:8103/mcp")
+
+
+async def test_logistics_quote_through_containerized_carrier() -> None:
+    import httpx2
+    from mcp import Client
+    from mcp.client.streamable_http import streamable_http_client
+
+    token = await fetch_client_credentials_token(_agent("logistics:read"))
+    async with (
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http,
+        Client(streamable_http_client(LOGISTICS_URL, http_client=http)) as client,
+    ):
+        result = await client.call_tool(
+            "calculate_shipping_cost",
+            {"origin_warehouse_code": "ORL-01", "destination_postal_code": "33101",
+             "total_weight_lb": "1100.0", "package_count": 50},
+        )  # fmt: skip
+    assert not result.is_error
+    assert result.structured_content is not None
+    assert result.structured_content["origin_postal_code"] == "32801"
+    assert len(result.structured_content["quotes"]) == 3
+
+
+async def test_logistics_rejects_other_resource_tokens() -> None:
+    for scope in ("orders:read", "inventory:read"):
+        token = await fetch_client_credentials_token(_agent(scope))
+        assert (await _tools_list(LOGISTICS_URL, token)).status_code == 401

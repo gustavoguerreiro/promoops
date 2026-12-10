@@ -1,5 +1,25 @@
 # Engineering Changelog
 
+## 2026-12-10: Phase 2b (carrier REST + logistics-mcp)
+- **Spec:** `specs/features/2b-carrier-rest-logistics.md`.
+- **Implemented:**
+  - carrier REST simulator (FastAPI workspace package: deterministic zone rates, transit times, seeded shipments, token-bucket rate limit, fault injection);
+  - shared resilience module;
+  - Pydantic-validated HTTPX adapter (`Retry-After` cap, scoped retries, identity encoding, size cap);
+  - business-day calendar;
+  - migration 0003 (`warehouses.postal_code`);
+  - logistics-mcp with 4 tools;
+  - compose services `carrier-sim` and `logistics-mcp`;
+  - Keycloak `logistics:read`;
+  - demo steps 15–18;
+  - timeout-budget validation in settings.
+- **Defects found and fixed:** D-13, D-14, plus 10 review findings (`docs/reviews/phase-2b-review.md`).
+- **Verification:**
+  - `make test`: 341 passed.
+  - Fresh `make clean && make up && make seed`.
+  - `make test-e2e`: 13 passed.
+  - `make demo`: complete.
+
 ## 2026-12-10: Phase 2a (legacy ERP over SOAP + orders-mcp)
 - **Spec:** `specs/features/2a-legacy-erp-orders.md`. **ADR:** 0007 (contract-first SOAP; hand-written simulator because spyne is unmaintained; hardened zeep adapter).
 - **Implemented:**

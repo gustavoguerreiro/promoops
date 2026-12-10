@@ -1,6 +1,6 @@
 # Feature 2b — Carrier integration (REST) and logistics-mcp
 
-Status: **Specified** (2026-12-10). Phase 2, slice b. Related: spec 2a (same integration patterns), ADR-0007 (contract-first simulators).
+Status: **Locally verified, Independently reviewed** (2026-12-10; see `docs/reviews/phase-2b-review.md`). Phase 2, slice b. Related: spec 2a (same integration patterns), ADR-0007 (contract-first simulators).
 
 ## 1. Problem statement
 The primary scenario ("2,000 bottles to Miami in 10 business days?") needs shipping cost and transit time, and support staff need shipment tracking. These live at a parcel/LTL carrier reached over a REST API. That API is rate limited, occasionally unavailable, and not always well behaved.
@@ -28,7 +28,7 @@ Suppliers quote freight per shipment from the shipping warehouse's postal code t
 |---|---|---|
 | `calculate_shipping_cost` | `origin_warehouse_code` (`^[A-Z]{3}-[0-9]{2}$`), `destination_postal_code` (`^[0-9]{5}$`), `total_weight_lb` (Decimal 0.1–20,000), `package_count` (1–500), `ship_date` (optional, today..today+60) | Quotes per service level: amount (Decimal), currency, transit business days, estimated delivery date (our calendar), quote expiry; `source_system`, `retrieved_at` |
 | `estimate_delivery_date` | same origin/destination, `service_level` (`GROUND`/`TWO_DAY`/`OVERNIGHT`), `ship_date` (optional) | ship date, transit business days, estimated delivery date, calendar assumptions |
-| `track_shipment` | `tracking_number` (`^PZ[0-9]{10}$`) | status, last event, events (time UTC, location, code, untrusted description), promised delivery date, `is_late` |
+| `track_shipment` | `tracking_number` (`^PZ[0-9]{10}$`) | status, last event, events (time UTC, untrusted location and description), promised delivery date, `is_late`, `days_late` (calendar days; delivered shipments are never late) |
 | `list_shipment_exceptions` | `limit` 1–100 | shipments in exception status with reason codes |
 
 **Errors:** `SHIPMENT_NOT_FOUND`, `UNKNOWN_WAREHOUSE`, `UNSERVICEABLE_DESTINATION`, `CARRIER_RATE_LIMITED`, `CARRIER_UNAVAILABLE`, `CARRIER_TIMEOUT`, `CARRIER_BAD_RESPONSE`, `CARRIER_ERROR`, `INVALID_ARGUMENT`, `FORBIDDEN`, `TIMEOUT`, `INTERNAL_ERROR`. Carrier failures are audited as `upstream_error`.
@@ -36,9 +36,11 @@ Suppliers quote freight per shipment from the shipping warehouse's postal code t
 ## 6. Carrier API (simulator contract, OpenAPI published at `/openapi.json`)
 - `POST /v1/rates`: body `{origin_postal_code, destination_postal_code, total_weight_lb, package_count, ship_date}` → `{quotes: [{service_level, amount, currency, transit_business_days, expires_at}]}`.
 - `GET /v1/shipments/{tracking_number}` → `{tracking_number, status, promised_delivery_date, events: [...]}`.
+- `GET /v1/transit-times?origin_postal_code=&destination_postal_code=` → `{transit_times: [{service_level, transit_business_days}]}` (used by `estimate_delivery_date`; no weight needed).
 - `GET /v1/shipments?status=EXCEPTION&limit=` → `{shipments: [...]}`.
 - Auth: `X-Api-Key` header. A wrong or missing key returns 401.
-- Simulator rate limit: a token bucket per key (default 20 req/s, burst 40) → 429 with `Retry-After`.
+- Simulator rate limit: one global token bucket (default 20 req/s, burst 40) → 429 with `Retry-After`.
+- Adapter: a 429 **without** a usable delta-seconds `Retry-After` fails fast with `CARRIER_RATE_LIMITED`. Responses must be uncompressed (`Accept-Encoding: identity`); compressed bodies are refused, because they would defeat the size cap.
 
 ## 7. Authorization
 - logistics-mcp: resource `http://localhost:8103/mcp`, scope `logistics:read`, with the same layers as the other servers.

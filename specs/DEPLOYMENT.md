@@ -13,6 +13,8 @@
 | orders-mcp | promoops image | 8102 | MCP server; calls the ERP with its own service credential |
 | legacy-erp | promoops-legacy-erp image (`integrations/legacy-erp/Dockerfile`) | 8201 | Simulated SOAP ERP (exposed on the host only to inspect the WSDL) |
 | erp-db | postgres:17-alpine | — (internal only) | Legacy ERP database; the application never connects to it |
+| logistics-mcp | promoops image | 8103 | MCP server; calls the carrier with its own API key |
+| carrier-sim | promoops-carrier-sim image (`integrations/carrier-api/Dockerfile`) | 8202 | Simulated carrier REST API (OpenAPI at `/openapi.json`) |
 | api | promoops image | 8000 | FastAPI |
 
 There is one application image (`Dockerfile`) with one entrypoint per service. That is justified because all services share the `promoops` package. Separate images per service can be introduced when the dependency footprints diverge (e.g. the SOAP simulator) — see ADR-0001.

@@ -297,3 +297,18 @@ async def erp_url(erp_dsn: str) -> AsyncIterator[str]:
         finally:
             await conn.close()
         yield f"{base}/erp/OrderService"
+
+
+# ------------------------------------------------------------------------------------ carrier simulator
+
+CARRIER_TEST_KEY = "test-carrier-api-key"
+
+
+@pytest.fixture(scope="session")
+async def carrier_url() -> AsyncIterator[str]:
+    from carrier_sim.app import SimConfig as CarrierSimConfig
+    from carrier_sim.app import create_app as create_carrier_app
+
+    app = create_carrier_app(CarrierSimConfig(api_key=CARRIER_TEST_KEY, rate_per_second=1000, burst=1000))
+    async with serve_app(app, free_port()) as base:
+        yield base

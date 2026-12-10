@@ -10,7 +10,6 @@ import logging
 import random
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -26,6 +25,15 @@ from zeep.proxy import AsyncServiceProxy
 from zeep.transports import AsyncTransport
 
 from promoops.errors import DomainError
+from promoops.integrations.resilience import (
+    IDENTITY_ENCODING,
+    RETRYABLE_HTTP_STATUS,
+    RETRYABLE_TRANSPORT_ERRORS,
+    ResponseTooLargeError,
+    RetryPolicy,
+    UnexpectedContentEncodingError,
+    read_capped,
+)
 from promoops.orders.domain import (
     FactoryOrderStatus,
     OpenOrderRecord,
@@ -43,15 +51,6 @@ NAMESPACE = "urn:promoops:legacy-erp:orders:v1"
 BINDING = f"{{{NAMESPACE}}}OrderServiceBinding"
 WS_VERSION = "1.0.0"
 ERP_NOT_FOUND, ERP_AUTH_FAILED = 100, 105
-RETRYABLE_HTTP_STATUS = frozenset({502, 503, 504})
-# Connection-level failures worth retrying. Other httpx transport errors (unsupported protocol, local protocol
-# or proxy errors) are configuration bugs: retrying them only hides the problem (review R2a-05).
-RETRYABLE_TRANSPORT_ERRORS = (
-    httpx.ConnectError,
-    httpx.ReadError,
-    httpx.WriteError,
-    httpx.RemoteProtocolError,
-)
 MAX_RESPONSE_BYTES = 1024 * 1024
 MAX_UNIT_PRICE = Decimal("1000000")
 
@@ -73,22 +72,6 @@ class ErpBadResponseError(ErpError):
     code = "ERP_BAD_RESPONSE"
 
 
-@dataclass(frozen=True)
-class RetryPolicy:
-    """Bounded exponential backoff with full jitter. Applies only to idempotent reads."""
-
-    max_retries: int = 2
-    base_delay_seconds: float = 0.2
-    max_delay_seconds: float = 2.0
-
-    def delay(self, attempt: int, rng: random.Random) -> float:
-        return rng.uniform(0, min(self.max_delay_seconds, self.base_delay_seconds * (2**attempt)))
-
-
-class _ResponseTooLargeError(Exception):
-    pass
-
-
 class BoundedAsyncTransport(AsyncTransport):  # zeep is untyped (ignore_missing_imports)
     """zeep transport that streams responses with a hard size cap and never logs SOAP envelopes.
 
@@ -103,24 +86,16 @@ class BoundedAsyncTransport(AsyncTransport):  # zeep is untyped (ignore_missing_
         self._max_response_bytes = max_response_bytes
 
     async def post(self, address: str, message: bytes, headers: dict[str, str]) -> httpx.Response:
+        headers = {**headers, **IDENTITY_ENCODING}
         async with self.client.stream("POST", address, content=message, headers=headers) as response:
-            declared = response.headers.get("content-length")
-            if declared is not None and declared.isdigit() and int(declared) > self._max_response_bytes:
-                raise _ResponseTooLargeError
-            body = bytearray()
-            async for chunk in response.aiter_bytes():
-                body += chunk
-                if len(body) > self._max_response_bytes:
-                    raise _ResponseTooLargeError
+            body = await read_capped(response, self._max_response_bytes)
         # The body is already decoded: drop encoding/length headers so it is not decoded twice.
         clean = {
             k: v
             for k, v in response.headers.items()
             if k.lower() not in ("content-encoding", "content-length")
         }
-        return httpx.Response(
-            response.status_code, headers=clean, content=bytes(body), request=response.request
-        )
+        return httpx.Response(response.status_code, headers=clean, content=body, request=response.request)
 
 
 class _Retryable(Exception):
@@ -152,7 +127,8 @@ class LegacyErpClient:
         self._sleep = sleep
         self._rng = rng or random.Random()  # noqa: S311 - jitter, not cryptography
         self._erp_tz = ZoneInfo(erp_time_zone)
-        self._http = http_client or httpx.AsyncClient(timeout=httpx.Timeout(timeout_seconds))
+        # trust_env=False: proxy env vars / .netrc must not silently apply to a client carrying credentials.
+        self._http = http_client or httpx.AsyncClient(timeout=httpx.Timeout(timeout_seconds), trust_env=False)
         self._owns_http = http_client is None
         # zeep's defaults leave DTDs and external references allowed; untrusted responses need them off.
         settings = Settings(
@@ -223,9 +199,9 @@ class LegacyErpClient:
             raise _Retryable(ErpTimeoutError("The ERP did not answer in time.")) from None
         except RETRYABLE_TRANSPORT_ERRORS:
             raise _Retryable(ErpUnavailableError("The ERP is unreachable.")) from None
-        except _ResponseTooLargeError:
+        except ResponseTooLargeError:
             raise ErpBadResponseError("The ERP response exceeded the size limit.") from None
-        except httpx.DecodingError:
+        except (httpx.DecodingError, UnexpectedContentEncodingError):
             raise ErpBadResponseError("The ERP returned an undecodable response.") from None
         except httpx.TransportError:
             logger.error("erp_transport_misconfigured")

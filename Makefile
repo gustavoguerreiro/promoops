@@ -6,7 +6,7 @@ COMPOSE := docker compose
 
 help:
 	@echo "bootstrap  install locked deps, create .env with generated local secrets"
-	@echo "up         build images; start postgres, keycloak, migrations, inventory-mcp, orders-mcp, api, ERP sim"
+	@echo "up         build images; start postgres, keycloak, migrations, MCP servers, api, ERP and carrier sims"
 	@echo "seed       load deterministic synthetic data (idempotent)"
 	@echo "demo       run the MCP client demo against the running stack"
 	@echo "test       unit + integration + MCP contract tests (needs Docker for Testcontainers)"

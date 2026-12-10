@@ -99,3 +99,30 @@ def test_xml_password_elements_are_redacted() -> None:
     envelope = "<ns0:id>u</ns0:id><ns0:password>S3cr3t!</ns0:password><password>p2</password>"
     out = redact(envelope)
     assert "S3cr3t!" not in out and "p2" not in out and "<ns0:id>u</ns0:id>" in out
+
+
+def test_header_style_api_key_is_redacted() -> None:
+    assert "sekret" not in redact("{'X-Api-Key': 'sekret', 'Accept': 'json'}")
+
+
+def test_settings_reject_upstream_budget_exceeding_tool_timeout() -> None:
+    """R2b-10: a retry budget longer than the tool deadline would hide upstream error codes."""
+    from pydantic import ValidationError
+
+    from tests.conftest import make_settings
+
+    make_settings("postgresql+asyncpg://x/y")  # defaults are consistent
+    with pytest.raises(ValidationError, match="carrier worst case"):
+        make_settings("postgresql+asyncpg://x/y", carrier_timeout_seconds=10, carrier_max_retries=2)
+    with pytest.raises(ValidationError, match="ERP worst case"):
+        make_settings("postgresql+asyncpg://x/y", erp_timeout_seconds=10)
+
+
+def test_business_holidays_parse_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    from datetime import date
+
+    from promoops.config import Settings
+
+    monkeypatch.setenv("PROMOOPS_BUSINESS_HOLIDAYS", '["2026-12-25","2027-01-01"]')
+    s = Settings(_env_file=None, database_url="postgresql+asyncpg://x/y", oidc_issuer="i", oidc_jwks_url="j")  # type: ignore[call-arg]
+    assert s.business_holidays == [date(2026, 12, 25), date(2027, 1, 1)]

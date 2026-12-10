@@ -10,7 +10,8 @@ import uvicorn
 
 from promoops.config import get_settings
 from promoops.db.session import create_engine, create_session_factory
-from promoops.integrations.legacy_erp import LegacyErpClient, RetryPolicy
+from promoops.integrations.legacy_erp import LegacyErpClient
+from promoops.integrations.resilience import RetryPolicy
 from promoops.log import configure_logging
 from promoops.mcp_servers.orders.server import create_orders_mcp_app
 from promoops.orders.service import OrdersService

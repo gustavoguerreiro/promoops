@@ -99,6 +99,7 @@ erDiagram
 | name | varchar(120) | NOT NULL |
 | city | varchar(80) | NOT NULL |
 | state | varchar(2) | NOT NULL |
+| postal_code | varchar(5) | NOT NULL, `CHECK (postal_code ~ '^[0-9]{5}$')` (migration 0003); the shipping origin for freight quotes |
 | time_zone | varchar(64) | NOT NULL (IANA name) |
 | is_active | boolean | NOT NULL, default true |
 

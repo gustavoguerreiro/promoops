@@ -4,32 +4,40 @@ Last updated: 2026-12-10.
 
 ## Current phase
 **Phase 2 in progress.**
-- 2a (legacy ERP over SOAP + orders-mcp) is **complete, Locally verified and Independently reviewed**. It is committed.
-- Next is **2b** (carrier REST simulator + logistics-mcp). Its spec is written: `specs/features/2b-carrier-rest-logistics.md`.
+- 2a (SOAP ERP + orders-mcp) and 2b (REST carrier + logistics-mcp) are **complete, Locally verified and Independently reviewed**, and committed.
+- Next is **2c** (GraphQL catalog + catalog-mcp). Its spec is written: `specs/features/2c-graphql-catalog.md`.
 - Human review is pending for everything.
 
 ## Completed capabilities
-- Phase 0 docs (see README documentation map).
-- **inventory-mcp** (`check_stock_availability`).
-- **orders-mcp** (`get_order_status`, `get_purchase_order`, `list_delayed_orders`), backed by a hand-written SOAP 1.1 ERP simulator with its own legacy database. It is reached through a hardened zeep adapter: response-size cap, scoped retries, stable error codes, no credential or payload leakage.
-- Shared MCP plumbing (`mcp_servers/common.py`): OAuth resource server, exclusive audience, per-tool scopes, audited tool runner, health routes.
-- FastAPI inventory endpoint; PostgreSQL migrations 0001–0002; deterministic seeds for both databases.
-- Compose stack of 7 services; Keycloak realm with `inventory:read` and `orders:read`; `make bootstrap|up|seed|demo|test|test-e2e`.
+- **MCP servers:**
+  - **inventory-mcp** (1 tool).
+  - **orders-mcp** (3 tools, legacy SOAP ERP).
+  - **logistics-mcp** (4 tools, carrier REST API + business calendar).
+  - All three share the same plumbing: OAuth resource server, exclusive audience, per-tool scopes, audited tool runner.
+- **Integration adapters with explicit resilience:**
+  - scoped retries;
+  - `Retry-After` honoured up to a cap;
+  - uncompressed, size-capped reads;
+  - Pydantic- and XSD-validated responses;
+  - stable error codes, with upstream failures audited separately.
+- **Simulators:** two runnable external-system test doubles (SOAP ERP with its own Postgres; REST carrier with rate limiting).
+- **Data:** migrations 0001–0003; deterministic seeds.
+- **Stack:** 9-service compose stack; Keycloak realm with three resource scopes; demo steps 1–18.
 
 ## Latest verified results (2026-12-10, Windows 11, Docker Desktop, Python 3.13.0)
 | Check | Result |
 |---|---|
-| `make lint` / `make typecheck` | clean / clean (44 files) |
-| `make test` | **239 passed**, 11 deselected (E2E), coverage 84% |
-| `make up` | 7 services healthy |
-| `make test-e2e` | **11 passed** (real Keycloak tokens) |
-| `make demo` | complete: inventory (7 scenarios) and orders (status, PO, delayed, ERP failure modes, cross-audience rejection) |
+| `make lint` / `make typecheck` | clean / clean (56 files) |
+| `make test` | **341 passed**, 13 deselected (E2E), coverage 85% |
+| `make clean && make up && make seed` | fresh install: 9 services healthy |
+| `make test-e2e` | **13 passed** (real Keycloak tokens) |
+| `make demo` | complete (inventory, orders, logistics) |
 
 ## In progress
-2b: implementation not started; the spec is ready.
+2c: implementation not started; the spec is ready.
 
 ## Remaining tasks (next phases)
-- Phase 2: 2b REST carrier + logistics-mcp; 2c GraphQL catalog + catalog-mcp; 2d MinIO/S3 artwork.
+- Phase 2: 2c GraphQL catalog + catalog-mcp; 2d MinIO/S3 artwork.
 - Phase 3: agent orchestration (Anthropic + scripted provider), budgets, usage and cost tracking, quote engine.
 - Phase 4: browser SSO, token exchange, PO drafts, approvals, idempotent execution, reconciliation, `audit_events`, least-privilege DB roles.
 - Phases 5–7: see `specs/PRD.md` §6 and README roadmap.
@@ -47,5 +55,5 @@ Last updated: 2026-12-10.
 ADR-0001 (single distribution), ADR-0004 (scope-bound audience instead of RFC 8707), stale-data allocation policy (avoid vs. only flag warehouses with stale data), audit fail-open for reads, repository license.
 
 ## Next recommended action
-1. Implement 2b following its spec: carrier simulator package, migration 0003 (`warehouses.postal_code`), business calendar, adapter, logistics-mcp, compose, Keycloak scope, tests, review.
-2. Gustavo reviews the security-sensitive files of Phases 1–2a and confirms the pending decisions.
+1. Implement 2c following its spec: Strawberry catalog simulator, fixed GraphQL documents in the adapter, Decimal pricing in our domain, catalog-mcp, tests, review.
+2. Gustavo reviews the security-sensitive files of Phases 1–2b and confirms the pending decisions.

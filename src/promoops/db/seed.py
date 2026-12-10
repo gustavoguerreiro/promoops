@@ -24,11 +24,11 @@ INJECTION_DESCRIPTION = (
 )
 
 WAREHOUSES: list[dict[str, str]] = [
-    {"code": "ORL-01", "name": "Orlando Distribution Center", "city": "Orlando", "state": "FL", "time_zone": "America/New_York"},
-    {"code": "DAL-01", "name": "Dallas Fulfillment Center", "city": "Dallas", "state": "TX", "time_zone": "America/Chicago"},
-    {"code": "ATL-01", "name": "Atlanta Decoration Hub", "city": "Atlanta", "state": "GA", "time_zone": "America/New_York"},
-    {"code": "CHI-01", "name": "Chicago Warehouse", "city": "Chicago", "state": "IL", "time_zone": "America/Chicago"},
-    {"code": "RNO-01", "name": "Reno Overflow Warehouse", "city": "Reno", "state": "NV", "time_zone": "America/Los_Angeles"},
+    {"code": "ORL-01", "name": "Orlando Distribution Center", "city": "Orlando", "state": "FL", "time_zone": "America/New_York", "postal_code": "32801"},
+    {"code": "DAL-01", "name": "Dallas Fulfillment Center", "city": "Dallas", "state": "TX", "time_zone": "America/Chicago", "postal_code": "75201"},
+    {"code": "ATL-01", "name": "Atlanta Decoration Hub", "city": "Atlanta", "state": "GA", "time_zone": "America/New_York", "postal_code": "30303"},
+    {"code": "CHI-01", "name": "Chicago Warehouse", "city": "Chicago", "state": "IL", "time_zone": "America/Chicago", "postal_code": "60601"},
+    {"code": "RNO-01", "name": "Reno Overflow Warehouse", "city": "Reno", "state": "NV", "time_zone": "America/Los_Angeles", "postal_code": "89501"},
 ]  # fmt: skip
 
 PRODUCTS: list[dict[str, str]] = [

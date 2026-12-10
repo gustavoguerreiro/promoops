@@ -67,7 +67,10 @@ class ProductVariant(Base):
 
 class Warehouse(Base):
     __tablename__ = "warehouses"
-    __table_args__ = (CheckConstraint("code ~ '^[A-Z]{3}-[0-9]{2}$'", name="code_format"),)
+    __table_args__ = (
+        CheckConstraint("code ~ '^[A-Z]{3}-[0-9]{2}$'", name="code_format"),
+        CheckConstraint("postal_code ~ '^[0-9]{5}$'", name="postal_code_format"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     code: Mapped[str] = mapped_column(String(16), unique=True)
@@ -75,6 +78,8 @@ class Warehouse(Base):
     city: Mapped[str] = mapped_column(String(80))
     state: Mapped[str] = mapped_column(String(2))
     time_zone: Mapped[str] = mapped_column(String(64))
+    # Shipping origin for freight quotes; never taken from tool arguments (spec 2b, FR-2b-6).
+    postal_code: Mapped[str] = mapped_column(String(5))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
 
 

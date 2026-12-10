@@ -16,7 +16,7 @@ _JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*")
 _KV_SECRET_RE = re.compile(r"(?i)\b(password|passwd|secret|client_secret|api[_-]?key|token)=([^\s&,;]+)")
 # "password": "x" style (JSON / repr of dicts)
 _QUOTED_SECRET_RE = re.compile(
-    r"""(?i)(["'](?:password|passwd|secret|client_secret|api[_-]?key|token|access_token)["']\s*:\s*)["'][^"']*["']"""
+    r"""(?i)(["'](?:password|passwd|secret|client_secret|x-api-key|api[_-]?key|token|access_token)["']\s*:\s*)["'][^"']*["']"""
 )
 # <password>x</password> and <ns0:password>x</ns0:password> (SOAP / XML payloads)
 _XML_SECRET_RE = re.compile(
@@ -26,7 +26,7 @@ _BASIC_RE = re.compile(r"(?i)basic\s+[A-Za-z0-9+/]+=*")
 # scheme://user:password@host -> scheme://user:[REDACTED]@host (e.g. database URLs in error messages)
 _URL_USERINFO_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+):[^/\s@]+@")
 _SENSITIVE_KEYS = frozenset(
-    {"authorization", "password", "secret", "client_secret", "token", "access_token", "api_key"}
+    {"authorization", "password", "secret", "client_secret", "token", "access_token", "api_key", "x-api-key"}
 )
 REDACTED = "[REDACTED]"
 

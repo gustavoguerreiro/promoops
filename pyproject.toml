@@ -32,15 +32,17 @@ requires = ["uv_build>=0.13.5,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.workspace]
-members = ["integrations/legacy-erp"]
+members = ["integrations/legacy-erp", "integrations/carrier-api"]
 
 [tool.uv.sources]
 promoops-legacy-erp-sim = { workspace = true }
+promoops-carrier-sim = { workspace = true }
 
 [dependency-groups]
 dev = [
     # The ERP simulator is a test double; the application never depends on it at runtime.
     "promoops-legacy-erp-sim",
+    "promoops-carrier-sim",
     "asyncpg-stubs>=0.32.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
@@ -74,12 +76,13 @@ ignore = ["S101"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S311", "PT018"]  # compound asserts read better in scenario tests
 "src/promoops/db/seed.py" = ["E501"]  # tabular synthetic data reads better unwrapped
-"integrations/legacy-erp/src/legacy_erp_sim/{app,seed}.py" = ["E501"]  # SQL statements read better unwrapped
+"integrations/legacy-erp/src/legacy_erp_sim/{app,seed}.py" = ["E501"]
+"integrations/carrier-api/src/carrier_sim/app.py" = ["E501"]  # seeded tabular data  # SQL statements read better unwrapped
 
 [tool.mypy]
 python_version = "3.13"
 strict = true
-files = ["src", "integrations/legacy-erp/src"]
+files = ["src", "integrations/legacy-erp/src", "integrations/carrier-api/src"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]

@@ -20,7 +20,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from promoops.db.models import ToolInvocation
-from promoops.integrations.legacy_erp import LegacyErpClient, RetryPolicy
+from promoops.integrations.legacy_erp import LegacyErpClient
+from promoops.integrations.resilience import RetryPolicy
 from promoops.mcp_servers.orders.server import create_orders_mcp_app
 from promoops.orders.service import OrdersService
 from promoops.security.mcp_auth import McpJwtTokenVerifier
