@@ -1,0 +1,5 @@
+# Synthetic assets are byte-exact fixtures (checksums, ETags and PDF xref offsets depend on every byte):
+# never apply line-ending conversion to them.
+database/assets/** binary
+*.png binary
+*.pdf binary
