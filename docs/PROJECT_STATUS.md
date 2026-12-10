@@ -3,9 +3,8 @@
 Last updated: 2026-12-10.
 
 ## Current phase
-**Phase 2 complete.**
-- 2a (SOAP ERP + orders-mcp), 2b (REST carrier + logistics-mcp), 2c (GraphQL catalog + catalog-mcp) and 2d (object storage + asset links) are each **Locally verified and Independently reviewed**, and committed.
-- **Next: Phase 3**, agent orchestration across the four MCP servers for the primary scenario.
+**Phase 3 complete** (agent orchestration + deterministic fulfillment quote). **Locally verified and Independently reviewed** (`docs/reviews/phase-3-review.md`), and committed.
+- **Next: Phase 4:** human SSO (Auth Code + PKCE), user-delegated tokens, PO draft from a quote, approval bound to a payload digest, idempotent execution with reconciliation.
 - Human review is pending for everything.
 
 ## Completed capabilities
@@ -15,25 +14,32 @@ Last updated: 2026-12-10.
   - **logistics-mcp** (4 tools, carrier REST + business calendar);
   - **catalog-mcp** (6 tools: GraphQL catalog, Decimal pricing, product assets with verified short-lived links).
   - All four share the same plumbing: OAuth resource server, exclusive audience, per-tool scopes, audited tool runner.
-- **Integrations:** SQL, SOAP, REST, GraphQL and S3. Each adapter has strict response validation, size caps, scoped retries and stable error codes, with upstream failures audited separately.
-- **Simulated external systems:** SOAP ERP with its own Postgres; REST carrier; Strawberry GraphQL catalog. Object storage is SeaweedFS (ADR-0008).
-- **Data:** migrations 0001–0004; deterministic seeds for the app DB, the ERP and object storage.
-- **Stack:** 12-service compose stack, hardened (non-root, read-only, `cap_drop`, loopback-bound storage internals, isolated storage network); Keycloak realm with four resource scopes; demo steps 1–23.
+- **Agent (Phase 3, `src/promoops/agent`, `src/promoops/quoting`):**
+  - **Loop:** a manual tool-use loop over real MCP clients, one single-scope token per server (Keycloak client `promoops-agent`).
+  - **Tool exposure:** an allowlist. The asset-link tool is hidden from the model.
+  - **Providers:** Anthropic (`claude-opus-5-5`, adaptive thinking, refusal fallbacks, prompt caching), and a scripted provider that is simulated, with no LLM.
+  - **Guards:** budgets on turns, tool calls, tokens, estimated cost and time; a grounding check.
+  - **Quote:** the deterministic `quoting__prepare_fulfillment_quote` workflow (Decimal, shared business calendar, evidence digest) persists quotes.
+  - **Record:** every run and step is stored (`agent_runs`, `agent_steps`) and linked to the servers' audit rows by correlation ID.
+  - **CLI:** `make agent`.
+- **Integrations:** SQL, SOAP, REST, GraphQL and S3. Each adapter has strict response validation, size caps, scoped retries and stable error codes.
+- **Data:** migrations 0001–0005; deterministic seeds for the app DB, the ERP and object storage.
+- **Stack:** 12-service compose stack, hardened. Keycloak realm with four resource scopes and three clients. Demo steps 1–25.
 
 ## Latest verified results (2026-12-10, Windows 11, Docker Desktop, Python 3.13.0)
 | Check | Result |
 |---|---|
-| `make lint` / `make typecheck` | clean / clean (73 files) |
-| `make test` | **461 passed**, 21 deselected (E2E), coverage 85% |
-| `make clean && make up && make seed` | fresh install: 12 services healthy |
-| `make test-e2e` | **21 passed** (real Keycloak tokens, real containers) |
-| `make demo` | complete (inventory, orders, logistics, catalog, assets) |
+| `make lint` / `make typecheck` | clean / clean (93 files) |
+| `make test` | **549 passed**, 33 deselected (E2E + live), coverage 86% |
+| `make clean && make up && make seed` | fresh install with Phase 3 changes: 12 services healthy (re-run with `make up` after the review fixes) |
+| `make test-e2e` | **32 passed** (real Keycloak tokens, real containers) |
+| `make demo` | complete, steps 1–25 (including the agent primary scenario and the compromised-model containment) |
+| `pytest -m live_llm` | **not run**: paid; needs Gustavo's explicit approval |
 
 ## In progress
-Nothing. Phase 3 has not started.
+Phase 4: spec being written (`specs/features/4-...`). Nothing implemented yet.
 
 ## Remaining tasks (next phases)
-- Phase 3: agent orchestration (Anthropic + scripted provider), budgets, usage and cost tracking, quote engine.
 - Phase 4: browser SSO, token exchange, PO drafts, approvals, idempotent execution, reconciliation, `audit_events`, least-privilege DB roles.
 - Phases 5–7: see `specs/PRD.md` §6 and README roadmap.
 
@@ -50,9 +56,10 @@ Nothing. Phase 3 has not started.
 ADR-0001 (single distribution), ADR-0004 (scope-bound audience instead of RFC 8707), stale-data allocation policy (avoid vs. only flag warehouses with stale data), audit fail-open for reads, repository license.
 
 ## Next recommended action
-1. Phase 3: write `specs/features/3-agent-orchestration.md` before any code:
-   - provider abstraction (Anthropic + deterministic scripted provider, ADR-0006);
-   - MCP client orchestration with per-resource tokens;
-   - budgets, usage and cost tracking;
-   - the primary-scenario quotation that combines the inventory allocation, the price breakdown and per-origin freight.
-2. Gustavo reviews the security-sensitive files of Phases 1–2 and confirms the pending decisions (including ADR-0008).
+1. Phase 4: write the spec before any code:
+   - Keycloak users and roles, and browser SSO (Auth Code + PKCE) for the API;
+   - token exchange so the agent acts for a user;
+   - `create_purchase_order_draft(quote_id)`, which recomputes the quote from its stored evidence;
+   - approval requests bound to a payload digest, approved by a human (approver ≠ requester);
+   - idempotent execution with `EXECUTION_UNCERTAIN` and reconciliation against the ERP (ADR-0005).
+2. Gustavo: approve (or not) one paid `live_llm` run, and review the security-sensitive files of Phases 1–3.

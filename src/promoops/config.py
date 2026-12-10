@@ -11,6 +11,8 @@ from typing import Self
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from promoops.logistics.holidays import DEFAULT_BUSINESS_HOLIDAYS
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="PROMOOPS_", env_file=".env", extra="ignore")
@@ -64,7 +66,7 @@ class Settings(BaseSettings):
     carrier_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
     carrier_max_retries: int = Field(default=2, ge=0, le=5)
     carrier_max_retry_after_seconds: float = Field(default=2.0, ge=0, le=10)
-    business_holidays: list[date] = []
+    business_holidays: list[date] = Field(default_factory=lambda: list(DEFAULT_BUSINESS_HOLIDAYS))
 
     # --- Catalog MCP server + GraphQL adapter -------------------------------------------------
     catalog_mcp_resource: str = "http://localhost:8104/mcp"

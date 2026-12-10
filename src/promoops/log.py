@@ -84,5 +84,16 @@ def configure_logging(level: str = "INFO") -> None:
     # httpx logs full URLs at INFO; keep it quiet by default.
     # zeep logs whole SOAP envelopes (credentials included) at DEBUG: never let them through (review R2a-01).
     # botocore logs canonical requests and signatures at DEBUG, enough to rebuild presigned URLs (R2d-03).
-    for noisy in ("httpx", "httpx2", "uvicorn.access", "zeep", "botocore", "boto3", "urllib3", "s3transfer"):
+    # anthropic logs request bodies (prompts, tool results) at DEBUG when ANTHROPIC_LOG is set.
+    for noisy in (
+        "httpx",
+        "httpx2",
+        "uvicorn.access",
+        "zeep",
+        "botocore",
+        "boto3",
+        "urllib3",
+        "s3transfer",
+        "anthropic",
+    ):
         logging.getLogger(noisy).setLevel(logging.WARNING)

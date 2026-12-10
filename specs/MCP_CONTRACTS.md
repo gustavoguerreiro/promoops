@@ -131,7 +131,7 @@ Resource URI (local default): `http://localhost:8104/mcp`. Scope: `catalog:read`
 | Tool | Input | Notes |
 |---|---|---|
 | `search_products` | `text` (`^[A-Za-z0-9 -]{1,64}$`), `category` (enum), `color`, `limit` 1–25 | Active matching variants and the lowest tier price |
-| `get_product_details` | `product_code` (`^[A-Z]{2,5}-[0-9]{3}$`) | The description is untrusted |
+| `get_product_details` | `product_code` (`^[A-Z]{2,5}-[0-9]{3}$`) | The description is untrusted. `shipping` (Phase 3, additive): `units_per_carton`, `carton_weight_lb` (Decimal string, one decimal) |
 | `get_decoration_options` | `product_code` | Setup and run charges, max colours, production business days |
 | `price_product` | `sku`, `quantity` 1–100,000, `decoration_method_code`, `imprint_colors` 1–12, `locations` 1–4 | Deterministic Decimal breakdown computed in our domain; `is_binding: false`; excludes freight |
 | `list_product_assets` (2d) | `product_code` | Asset IDs, type, filename, size, SHA-256. Object keys are never exposed |
@@ -141,6 +141,13 @@ Resource URI (local default): `http://localhost:8104/mcp`. Scope: `catalog:read`
 - Caller-facing, audited as `tool_error`: `PRODUCT_NOT_FOUND`, `SKU_NOT_FOUND`, `DECORATION_NOT_AVAILABLE`, `QUANTITY_BELOW_MINIMUM`, `INVALID_ARGUMENT`.
 - Upstream, audited as `upstream_error`: `CATALOG_UNAVAILABLE`, `CATALOG_TIMEOUT`, `CATALOG_BAD_RESPONSE`, `CATALOG_ERROR`.
 - Common: `FORBIDDEN`, `TIMEOUT`, `INTERNAL_ERROR`.
+
+## Agent toolbox (Phase 3, client side)
+
+The agent orchestrator (spec 3) is an MCP **client**, not a server. It discovers tools live and exposes them to the model as `<server>__<tool>`, only if they are on an allowlist:
+- **Exposed:** all read tools above, except `get_product_asset_link`. A presigned URL is a bearer capability and must not reach model context or provider logs.
+- **One local workflow tool,** `quoting__prepare_fulfillment_quote` (spec 3 §5). It takes inputs only (SKU, quantity, decoration, ZIP, deadline in business days) and calls `price_product`, `get_product_details`, `check_stock_availability` and `calculate_shipping_cost` itself.
+- **Tokens:** one client-credentials token per server (`promoops-agent`, a single read scope each). Each request carries `x-correlation-id: <agent run id>`.
 
 ## Planned servers (Phase 2+)
 

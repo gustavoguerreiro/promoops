@@ -12,6 +12,7 @@ from promoops.catalog.domain import (
     DecorationNotAvailableError,
     PriceTier,
     QuantityBelowMinimumError,
+    ShippingAttributes,
     price_product,
 )
 from promoops.errors import InvalidArgumentError
@@ -25,6 +26,7 @@ BOTTLE = CatalogProduct(
     price_tiers=tuple(PriceTier(q, D(p)) for q, p in ((100, "6.95"), (250, "6.10"), (500, "5.45"), (1000, "4.85"),
                                                      (2500, "4.40"), (5000, "3.95"))),
     currency="USD", decorations=(SP, LE), imprint_areas=(), pricing_version="v1",
+    shipping=ShippingAttributes(24, D("22.0")),
 )  # fmt: skip
 
 

@@ -98,5 +98,16 @@ PRODUCT_DECORATION_LOCATIONS: dict[tuple[str, str], tuple[str, ...]] = {
     ("BAG-600", "SP"): ("FRONT",),
 }
 
+# Master carton data: freight is quoted by weight and carton count (spec 3, FR-3-12).
+# (units per carton, carton gross weight in lb as a decimal string)
+SHIPPING: dict[str, tuple[int, str]] = {
+    "WB-100": (24, "22.0"),
+    "MUG-200": (36, "31.5"),
+    "PEN-300": (500, "9.0"),
+    "TOTE-400": (100, "25.0"),
+    "TUM-500": (24, "18.0"),
+    "BAG-600": (100, "15.0"),
+}
+
 BY_CODE = {p.code: p for p in PRODUCTS}
 BY_SKU = {v.sku: p for p in PRODUCTS for v in p.variants}

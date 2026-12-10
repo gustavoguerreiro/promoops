@@ -31,18 +31,35 @@
 - Warehouse selection ignores shipping distance. Proximity arrives with the logistics integration.
 - The REST API has no client in Keycloak that obtains the `promoops-api` audience yet. API auth is verified with locally minted tokens in tests, not with Keycloak.
 
-- Freight is quoted per origin warehouse. Combining a split-shipment allocation plan with several per-origin quotes is Phase 3 (the quotation workflow).
+- Freight is quoted per origin warehouse; the Phase 3 quote workflow combines a split allocation into one quote with one consignment per warehouse.
 - The business calendar's holidays come from configuration (`PROMOOPS_BUSINESS_HOLIDAYS`); there is no holiday table yet. Carrier transit days are trusted as business days.
 - The carrier simulator's 429 trigger (destination 00429) alternates per process, like the ERP's flaky 503.
 
 - Check constraints created by migrations 0001/0002 carry a doubled `ck_<table>_` prefix in the database (Alembic naming convention applied twice). This is harmless; 0003 onwards uses `op.f()`. A rename migration can clean it up.
 
-- `price_product` is a price breakdown, not a quote: no persistence, expiry or approval yet (Phase 3/4). Freight is priced separately by logistics-mcp.
+- `price_product` is a price breakdown, not a quote. Persisted, expiring fulfillment quotes come from the Phase 3 workflow; approval is Phase 4.
 - Catalog reads are not cached yet; Redis caching with freshness metadata is planned for Phase 5.
 
 - Object storage: the read-only identity may call `ListMultipartUploads` on the asset bucket (would reveal in-progress upload keys); `ListBuckets` succeeds but returns no names (ADR-0008). Presigned links are bearer capabilities valid for up to 5 minutes once issued.
 - Integrity relies on the S3 ETag being the MD5 of a single-part upload. Multipart or KMS-encrypted uploads would need a stored checksum instead (e.g. S3 `ChecksumSHA256`).
 - Locally, SeaweedFS stands in for S3. Production uses Amazon S3 with IAM (Phase 6). Its unauthenticated internals are reachable only on loopback inside its container.
+
+## Agent (Phase 3)
+- **Live LLM test:** the Anthropic provider is verified against a mocked HTTP transport only. The opt-in `live_llm` test is paid and has **not** been run without explicit approval, so behaviour on the real model (tool choice, answer quality, actual token use and cost) is unverified.
+- **Scripted provider:** it is a simulation. It recognises three scenarios by regular expressions and renders answers from templates. It demonstrates the plumbing and the controls, not language understanding.
+- **Grounding check:** a heuristic. It compares figures in the answer with figures in trusted tool fields, the question and the business date.
+  - It misses paraphrased figures ("two thousand") and does not flag figures that also happen to appear in trusted data.
+  - It ignores integers up to 12 (counts).
+  - It warns; it does not block the answer.
+- **Calendars:** the quote's deadline maths uses the agent's business calendar, and delivery dates come from logistics-mcp's. Both read the same holiday setting (`business_holidays`). If they diverge, the quote is rejected because the carrier ship date does not match the planned one, rather than silently computed wrong.
+- **Freight:** charged on full cartons, from the catalog's master-carton data. Consignments over the carrier's limits (500 cartons or 20,000 lb) need manual freight planning (`SHIPMENT_EXCEEDS_CARRIER_LIMITS`).
+- **Assumptions:** production is assumed to start on the first business day on or after today, with artwork approved today. Production capacity is not modelled.
+- **Tokens:** MCP tokens are fetched when a run starts and are not refreshed during it. A run is bounded by its 180 s budget; Keycloak tokens last longer.
+- **No HTTP endpoint for the agent yet:** CLI, demo and tests only. The chat UI and user-delegated tokens (token exchange) are Phases 4–5. Runs are attributed to the machine client (`requested_by`), not to a person.
+- **Unrecorded spend:** attempts the Anthropic SDK aborts (timeouts and retries) report no usage, so estimated cost can understate real spend slightly. The run timeout bounds the wall clock, and the SDK makes at most one retry.
+- **Evidence digest:** it proves the stored evidence is unchanged, not that stored totals follow from it. Phase 4 must recompute the quote from the evidence before drafting a PO (review R3-12).
+- **Multi-scope tokens:** the agent client can mint a token with several scopes (several audiences). MCP servers reject such tokens (exclusive audience); the client itself is not restricted further.
+- **Prompt caching** is requested (automatic caching on a stable tools + system prefix), but cache hit rates have not been measured.
 
 ## Testing
 - Tests that need PostgreSQL are skipped with an explicit reason if Docker is unavailable.

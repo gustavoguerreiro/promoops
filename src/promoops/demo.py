@@ -8,6 +8,8 @@ import asyncio
 import hashlib
 import os
 import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 import httpx
 import httpx2
@@ -124,6 +126,7 @@ async def run() -> None:
     await orders_demo(agent, token)
     await logistics_demo(agent)
     await catalog_demo(agent)
+    await agent_demo()
     print("\nDemo complete. Each call above is recorded in the tool_invocations table.")
 
 
@@ -309,6 +312,59 @@ async def catalog_demo(agent: ClientCredentials) -> None:
             result = await client.call_tool("price_product", bad)
             text = " ".join(c.text for c in result.content if isinstance(c, TextContent))
             print(f"  {label}: {text.split(': ', 1)[-1].split(':')[0]}")
+
+
+async def agent_demo() -> None:
+    """Phase 3: the orchestrator answers the primary scenario through all MCP servers (scripted provider:
+    simulated, no LLM, no cost), then a 'compromised model' shows which controls hold."""
+    from promoops.agent.__main__ import summary
+    from promoops.agent.config import AgentSettings
+    from promoops.agent.orchestrator import AgentOrchestrator, Toolbox
+    from promoops.agent.providers.scripted import ScriptedProvider
+    from promoops.agent.runs import SqlQuoteStore, SqlRunRecorder
+    from promoops.agent.toolbox import ClientCredentialsTokenSource, McpToolbox
+    from promoops.db.session import create_engine, create_session_factory
+
+    settings = AgentSettings()
+    engine = create_engine(settings.resolved_database_url(), pool_size=2)
+    sessions = create_session_factory(engine)
+    tokens = ClientCredentialsTokenSource(
+        settings.token_url, settings.client_id, settings.client_secret.get_secret_value()
+    )
+
+    @asynccontextmanager
+    async def toolbox(correlation_id: str) -> AsyncIterator[Toolbox]:
+        async with McpToolbox.connect(settings.mcp_servers(), tokens, correlation_id=correlation_id) as box:
+            yield box
+
+    question = (
+        "I need 2,000 customized blue water bottles delivered to Miami within 10 business days. "
+        "Can we fulfill this order?"
+    )
+    try:
+        _header("24. Agent: primary scenario (scripted provider: simulated, no LLM)")
+        orchestrator = AgentOrchestrator(
+            ScriptedProvider(), toolbox, SqlQuoteStore(sessions), recorder=SqlRunRecorder(sessions)
+        )
+        run = await orchestrator.run(question, requested_by="demo")
+        print(summary(run))
+
+        _header("25. Agent: a model that obeys a prompt injection is contained")
+        compromised = AgentOrchestrator(
+            ScriptedProvider("compromised"),
+            toolbox,
+            SqlQuoteStore(sessions),
+            recorder=SqlRunRecorder(sessions),
+        )
+        bad = await compromised.run("Quote 500 navy tumblers.", requested_by="demo")
+        for step in bad.steps:
+            if step.kind == "tool_call":
+                name = step.arguments.get("requested_name", step.name)
+                print(f"  {name:<40} {step.outcome:<10} {step.error_code or ''}")
+        flagged = ", ".join(bad.ungrounded_figures)
+        print(f"  quotes stored: {len(bad.quotes)}; ungrounded figures flagged: {flagged}")
+    finally:
+        await engine.dispose()
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@ PRODUCT = {
     "decorations": [{"code": "SP", "name": "Screen print", "locations": ["FRONT"], "maxColors": 4,
                      "setupChargePerColor": "50.00", "runChargePerUnitPerColor": "0.25",
                      "productionBusinessDays": 5}],
+    "shipping": {"unitsPerCarton": 24, "cartonWeightLb": "22.0"},
 }  # fmt: skip
 
 
@@ -158,6 +159,14 @@ async def test_document_constant_is_parameterised() -> None:
             **p,
             "decorations": [p["decorations"][0], {**p["decorations"][0], "setupChargePerColor": "0"}],
         },
+        # Carton data drives freight (spec 3, FR-3-12): strict JSON types, one-decimal weight, bounds.
+        lambda p: {**p, "shipping": {"unitsPerCarton": 24, "cartonWeightLb": 22.0}},
+        lambda p: {**p, "shipping": {"unitsPerCarton": 24, "cartonWeightLb": "22"}},
+        lambda p: {**p, "shipping": {"unitsPerCarton": 24, "cartonWeightLb": "0.0"}},
+        lambda p: {**p, "shipping": {"unitsPerCarton": 24, "cartonWeightLb": "151.0"}},
+        lambda p: {**p, "shipping": {"unitsPerCarton": 0, "cartonWeightLb": "22.0"}},
+        lambda p: {**p, "shipping": {"unitsPerCarton": "24", "cartonWeightLb": "22.0"}},
+        lambda p: {k: v for k, v in p.items() if k != "shipping"},
     ],
 )
 async def test_strict_types_and_uniqueness(mutate: Callable[[dict[str, Any]], dict[str, Any]]) -> None:
@@ -171,6 +180,7 @@ async def test_money_is_canonicalised() -> None:
                                      {**PRODUCT["priceTiers"][1], "unitPrice": "1.0125"}]}  # fmt: skip
     product = await client(Scripted(gql({"product": raw}))).get_product("WB-100")
     assert [str(t.unit_price) for t in product.price_tiers] == ["6.95", "1.0125"]
+    assert (product.shipping.units_per_carton, str(product.shipping.carton_weight_lb)) == (24, "22.0")
 
 
 async def test_search_category_mismatch_is_bad_response() -> None:

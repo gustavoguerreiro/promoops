@@ -142,14 +142,51 @@ Append-only by convention. It is not tamper-proof: an ordinary table can be modi
 | filename, content_type | varchar | Used for forced download headers |
 | size_bytes | bigint | `> 0`; compared with a HEAD before any link is signed |
 | sha256 | char(64) hex | returned so clients can verify downloads |
-| created_at | timestamptz | |
+| etag_md5 | char(32) hex | S3 ETag of the single-part upload; compared with a HEAD before signing (review R2d-02) |
+| created_at | timestamptz | kept on reseed |
+
+### `agent_runs` (migration 0005, spec 3)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid | PK; sent to MCP servers as `x-correlation-id`, so `tool_invocations.correlation_id` links back |
+| requested_by | varchar(255) | `cli:<client>` / `demo` / `e2e` in Phase 3; the user `sub` from Phase 4 |
+| question | text | `CHECK char_length BETWEEN 1 AND 2000` |
+| mode, provider_label, model | varchar | `mode IN ('anthropic','scripted')`; the scripted label says "simulated" |
+| status | varchar(24) | `running`, `completed`, `budget_exceeded`, `refused`, `truncated`, `timeout`, `provider_error`, `unsupported`, `failed` |
+| stop_reason, error_code, answer | | nullable |
+| model_turns, tool_calls, input/output/cache_creation/cache_read tokens | int / bigint | `>= 0` |
+| estimated_cost_usd | numeric(12,6) | estimate from `pricing_version`; `cost_includes_unpriced_model` flags conservative pricing |
+| ungrounded_figures, unavailable_servers | jsonb | grounding warnings; MCP servers that could not be reached |
+| started_at (indexed), finished_at | timestamptz | |
+
+### `agent_steps`
+| Column | Type | Notes |
+|---|---|---|
+| run_id, seq | uuid FK (cascade), int | `UNIQUE (run_id, seq)` |
+| kind | varchar(16) | `model_turn`, `tool_call` (model-requested), `workflow_step` (MCP call made by the quote workflow) |
+| name, outcome, error_code | varchar | rejected tool names are stored as `<unknown>` with `arguments.requested_name` (truncated) |
+| duration_ms, input_tokens, output_tokens | int | |
+| arguments | jsonb | model-chosen business inputs, ≤ 4 KiB (larger ones are replaced by a size marker); never tokens or URLs |
+
+### `quotes`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid | PK; the quote ID returned to the user |
+| run_id | uuid | FK → agent_runs (SET NULL), indexed |
+| sku, product_code, quantity, decoration (jsonb), destination_postal_code, required_business_days | | the request |
+| verdict | varchar(16) | `CHECK IN ('FEASIBLE','AT_RISK')`: not-feasible answers are not stored |
+| merchandise_total, freight_total, grand_total | numeric(14,2) | `CHECK grand_total = merchandise_total + freight_total`, all `>= 0` |
+| currency, pricing_version, business_date | | |
+| created_at, expires_at | timestamptz | `CHECK expires_at > created_at`; expiry = min(72 h, earliest carrier quote expiry) |
+| evidence_sha256 | char(64) | SHA-256 of canonical JSON of the request + every tool call and result used |
+| payload, evidence | jsonb | the full quote, and the evidence that reproduces the digest |
 
 ## Planned entities by phase
 
 | Phase | Entities |
 |---|---|
 | 2 | `legacy_erp.*` (fictional legacy schema with legacy naming such as `ORDHDR`, `ORDLIN`, `ITMMST`, fixed-width codes and `CHAR` dates), carriers, shipments, shipment_events, decoration methods, price tiers, setup fees |
-| 3 | agent_sessions, llm_usage_records, quotes, quote_lines |
+| 3 | Done: `agent_runs`, `agent_steps`, `quotes` (above) |
 | 4 | customers, customer_accounts, customer_pricing_agreements, purchase_order_drafts, approval_requests (payload digest, amount, currency, expiry, status), po_executions (idempotency key UNIQUE, status incl. `EXECUTION_UNCERTAIN`), outbox_events, audit_events |
 | 5 | operational_alerts, background_job_executions, integration_health |
 

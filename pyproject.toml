@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "alembic>=1.20.1",
+    "anthropic>=1,<2",
     "asyncpg>=0.32.0",
     "boto3>=1.44,<2",
     "fastapi>=0.166.0",
@@ -27,6 +28,7 @@ promoops-inventory-mcp = "promoops.mcp_servers.inventory.__main__:main"
 promoops-api = "promoops.api.__main__:main"
 promoops-seed = "promoops.db.seed:main"
 promoops-demo = "promoops.demo:main"
+promoops-agent = "promoops.agent.__main__:main"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]
@@ -63,8 +65,9 @@ asyncio_default_test_loop_scope = "session"
 markers = [
     "docker: requires a Docker daemon (Testcontainers)",
     "e2e: requires the docker compose stack (make up)",
+    "live_llm: calls the paid Anthropic API; run only with explicit human approval (spec 3 §4)",
 ]
-addopts = "-ra --strict-markers -m 'not e2e'"
+addopts = "-ra --strict-markers -m 'not e2e and not live_llm'"
 filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
 
 [tool.ruff]
@@ -82,7 +85,8 @@ ignore = ["S101"]
 "scripts/bootstrap/make_sample_assets.py" = ["E501"]  # synthetic document contents
 "integrations/legacy-erp/src/legacy_erp_sim/{app,seed}.py" = ["E501"]
 "integrations/carrier-api/src/carrier_sim/app.py" = ["E501"]  # seeded tabular data
-"integrations/catalog-graphql/src/catalog_sim/data.py" = ["E501"]  # seeded tabular catalog data  # SQL statements read better unwrapped
+"integrations/catalog-graphql/src/catalog_sim/data.py" = ["E501"]  # seeded tabular catalog data
+"src/promoops/agent/{prompts,providers/scripted}.py" = ["E501"]  # prompt text and answer templates read better unwrapped
 
 [tool.mypy]
 python_version = "3.13"

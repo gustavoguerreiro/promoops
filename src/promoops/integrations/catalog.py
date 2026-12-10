@@ -25,6 +25,7 @@ from promoops.catalog.domain import (
     DecorationMethod,
     PriceTier,
     ProductNotFoundError,
+    ShippingAttributes,
 )
 from promoops.errors import DomainError
 from promoops.integrations.resilience import (
@@ -46,6 +47,7 @@ Category = Literal["DRINKWARE", "WRITING", "BAGS"]
 _PRODUCT_FIELDS = """
 fragment ProductFields on ProductT {
   code name category description minimumQuantity pricingVersion imprintAreas
+  shipping { unitsPerCarton cartonWeightLb }
   variants { sku color size active }
   priceTiers { minQuantity unitPrice currency }
   decorations {
@@ -139,6 +141,21 @@ class _Decoration(_Model):
     production_business_days: Annotated[int, Field(ge=0, le=60)]
 
 
+_WEIGHT_RE = re.compile(r"[0-9]{1,3}\.[0-9]")
+
+
+def _weight(value: Any) -> Decimal:
+    """Carton weight: a plain decimal string with one decimal place, e.g. '22.0' (pounds)."""
+    if type(value) is not str or not _WEIGHT_RE.fullmatch(value):
+        raise ValueError("carton weight must be a decimal string with one decimal place")
+    return Decimal(value)
+
+
+class _Shipping(_Model):
+    units_per_carton: Annotated[int, Field(ge=1, le=10_000)]
+    carton_weight_lb: Annotated[Decimal, BeforeValidator(_weight), Field(gt=0, le=150)]
+
+
 class _Product(_Model):
     code: Annotated[str, Field(pattern=r"^[A-Z]{2,5}-[0-9]{3}$")]
     name: Name
@@ -152,6 +169,7 @@ class _Product(_Model):
     variants: Annotated[list[_Variant], Field(min_length=1, max_length=50)]
     price_tiers: Annotated[list[_Tier], Field(min_length=1, max_length=20)]
     decorations: Annotated[list[_Decoration], Field(max_length=10)]
+    shipping: _Shipping
 
 
 class _GraphQLError(BaseModel):
@@ -198,6 +216,7 @@ def _to_domain(p: _Product) -> CatalogProduct:
         ),
         imprint_areas=tuple(p.imprint_areas),
         pricing_version=p.pricing_version,
+        shipping=ShippingAttributes(p.shipping.units_per_carton, p.shipping.carton_weight_lb),
     )
 
 

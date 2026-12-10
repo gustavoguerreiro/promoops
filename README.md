@@ -4,7 +4,10 @@ PromoOps gives AI agents **safe, narrow, authenticated access to business system
 
 > **Independent portfolio project.** PromoOps is inspired by public information about the promotional products industry. It is **not affiliated with or endorsed by HIT Promotional Products** or PromoStandards, and it does not reproduce any company's internal systems. All data is synthetic, and every external system is a local simulation.
 
-**Current state: Phases 1 and 2 complete.** Four MCP servers over SQL, a SOAP legacy ERP, a REST carrier, a GraphQL catalog and S3-compatible storage. Later phases are specified but not built yet. See [Project status](docs/PROJECT_STATUS.md) and [Known limitations](docs/engineering-log/KNOWN_LIMITATIONS.md).
+**Current state: Phases 1–3 complete.**
+- Four MCP servers over SQL, a SOAP legacy ERP, a REST carrier, a GraphQL catalog and S3-compatible storage.
+- An agent that answers the primary scenario through them, with a code-computed, persisted quote: `make agent` (scripted provider by default, or Claude with `PROMOOPS_AGENT_LLM_MODE=anthropic`).
+- Later phases are specified but not built yet. See [Project status](docs/PROJECT_STATUS.md) and [Known limitations](docs/engineering-log/KNOWN_LIMITATIONS.md).
 
 ## The problem
 
@@ -121,7 +124,7 @@ Latest recorded results are in [PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 | 0 | Research, specs, ADRs, threat model | Done |
 | 1 | Secure MCP vertical slice | Done, independently reviewed by AI reviewers; human review pending |
 | 2 | 2a SOAP legacy ERP + orders-mcp; 2b REST carrier + logistics-mcp; 2c GraphQL catalog + catalog-mcp; 2d S3-compatible assets | Done; each slice reviewed by an AI reviewer |
-| 3 | Agent orchestration (Anthropic + deterministic scripted provider), budgets, cost tracking, quotes | Specified |
+| 3 | Agent orchestration (Anthropic + deterministic scripted provider), budgets, cost tracking, deterministic quotes | Done; reviewed by an AI reviewer; live Claude run pending approval |
 | 4 | Browser SSO, delegation, PO drafts → human approval → idempotent execution | Specified |
 | 5 | Celery/Redis jobs, alerts, React dashboard | Planned |
 | 6 | Helm, Kind, GitHub Actions, Argo CD, Terraform (validated, never applied) | Planned |

@@ -57,6 +57,12 @@ class DecorationT:
 
 
 @strawberry.type
+class ShippingT:
+    units_per_carton: int
+    carton_weight_lb: str  # decimal string, pounds
+
+
+@strawberry.type
 class ProductT:
     code: str
     name: str
@@ -68,6 +74,7 @@ class ProductT:
     decorations: list[DecorationT]
     imprint_areas: list[str]
     pricing_version: str
+    shipping: ShippingT
 
 
 @strawberry.input
@@ -109,6 +116,9 @@ def to_graphql(p: data.Product, *, corrupt_price: bool = False) -> ProductT:
         ],
         imprint_areas=list(p.imprint_areas),
         pricing_version=data.PRICING_VERSION,
+        shipping=ShippingT(
+            units_per_carton=data.SHIPPING[p.code][0], carton_weight_lb=data.SHIPPING[p.code][1]
+        ),
     )
 
 

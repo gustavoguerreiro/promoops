@@ -15,6 +15,7 @@ from promoops.catalog.schemas import (
     ProductDetailsResult,
     ProductSummary,
     SearchProductsResult,
+    ShippingAttributesView,
     VariantView,
 )
 
@@ -101,6 +102,9 @@ class CatalogService:
             decoration_method_codes=[d.code for d in p.decorations],
             imprint_areas=list(p.imprint_areas),
             pricing_version=p.pricing_version,
+            shipping=ShippingAttributesView(
+                units_per_carton=p.shipping.units_per_carton, carton_weight_lb=p.shipping.carton_weight_lb
+            ),
             source_system=SOURCE_SYSTEM,
             retrieved_at=self._clock(),
         )

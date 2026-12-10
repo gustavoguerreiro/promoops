@@ -5,18 +5,21 @@ sync with them (checked by ``test_models_match_migrations`` in tests/integration
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Identity,
     Integer,
     MetaData,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -150,3 +153,112 @@ class ToolInvocation(Base):
     duration_ms: Mapped[int] = mapped_column(Integer)
     correlation_id: Mapped[str | None] = mapped_column(String(64))
     arguments: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+
+_RUN_STATUSES = (
+    "'running', 'completed', 'budget_exceeded', 'refused', 'truncated', 'timeout', 'provider_error', "
+    "'unsupported', 'failed'"
+)
+
+
+class AgentRun(Base):
+    """One agent run: who asked what, which provider answered, how it ended, what it cost (spec 3)."""
+
+    __tablename__ = "agent_runs"
+    __table_args__ = (
+        CheckConstraint("mode IN ('anthropic', 'scripted')", name="mode_valid"),
+        CheckConstraint(f"status IN ({_RUN_STATUSES})", name="status_valid"),
+        CheckConstraint("char_length(question) BETWEEN 1 AND 2000", name="question_length"),
+        CheckConstraint(
+            "model_turns >= 0 AND tool_calls >= 0 AND input_tokens >= 0 AND output_tokens >= 0 "
+            "AND cache_creation_input_tokens >= 0 AND cache_read_input_tokens >= 0 "
+            "AND estimated_cost_usd >= 0",
+            name="counters_non_negative",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    requested_by: Mapped[str] = mapped_column(String(255))
+    question: Mapped[str] = mapped_column(Text)
+    mode: Mapped[str] = mapped_column(String(16))
+    provider_label: Mapped[str] = mapped_column(String(200))
+    model: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(24))
+    stop_reason: Mapped[str | None] = mapped_column(String(64))
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    answer: Mapped[str | None] = mapped_column(Text)
+    model_turns: Mapped[int] = mapped_column(Integer)
+    tool_calls: Mapped[int] = mapped_column(Integer)
+    input_tokens: Mapped[int] = mapped_column(BigInteger)
+    output_tokens: Mapped[int] = mapped_column(BigInteger)
+    cache_creation_input_tokens: Mapped[int] = mapped_column(BigInteger)
+    cache_read_input_tokens: Mapped[int] = mapped_column(BigInteger)
+    estimated_cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+    pricing_version: Mapped[str] = mapped_column(String(40))
+    cost_includes_unpriced_model: Mapped[bool] = mapped_column(Boolean)
+    ungrounded_figures: Mapped[list[str]] = mapped_column(JSONB)
+    unavailable_servers: Mapped[dict[str, str]] = mapped_column(JSONB)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AgentStep(Base):
+    __tablename__ = "agent_steps"
+    __table_args__ = (
+        UniqueConstraint("run_id", "seq"),
+        CheckConstraint("kind IN ('model_turn', 'tool_call', 'workflow_step')", name="kind_valid"),
+        CheckConstraint("seq >= 1 AND duration_ms >= 0", name="counters_valid"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agent_runs.id", ondelete="CASCADE"))
+    seq: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(16))
+    name: Mapped[str] = mapped_column(String(128))
+    outcome: Mapped[str] = mapped_column(String(16))
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    input_tokens: Mapped[int] = mapped_column(Integer)
+    output_tokens: Mapped[int] = mapped_column(Integer)
+    arguments: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Quote(Base):
+    """A persisted fulfillment quote (spec 3, FR-3-6). Phase 4 drafts POs only from these."""
+
+    __tablename__ = "quotes"
+    __table_args__ = (
+        CheckConstraint("verdict IN ('FEASIBLE', 'AT_RISK')", name="verdict_valid"),
+        CheckConstraint(
+            "quantity > 0 AND merchandise_total >= 0 AND freight_total >= 0 "
+            "AND grand_total = merchandise_total + freight_total",
+            name="totals_consistent",
+        ),
+        CheckConstraint("expires_at > created_at", name="expiry_after_creation"),
+        CheckConstraint("evidence_sha256 ~ '^[0-9a-f]{64}$'", name="digest_format"),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name="currency_format"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_runs.id", ondelete="SET NULL"), index=True
+    )
+    sku: Mapped[str] = mapped_column(String(64))
+    product_code: Mapped[str] = mapped_column(String(32))
+    quantity: Mapped[int] = mapped_column(Integer)
+    decoration: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    destination_postal_code: Mapped[str] = mapped_column(String(5))
+    required_business_days: Mapped[int] = mapped_column(Integer)
+    verdict: Mapped[str] = mapped_column(String(16))
+    merchandise_total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    freight_total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    grand_total: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3))
+    pricing_version: Mapped[str] = mapped_column(String(40))
+    business_date: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    evidence_sha256: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)

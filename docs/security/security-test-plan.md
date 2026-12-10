@@ -28,6 +28,9 @@ Each row names the boundary where the property is proven. Status is updated as t
 | Object store internals unreachable; app identity read-only with exact AccessDenied codes | Compose (E2E) + SeaweedFS (integration) | `test_storage_internals_unreachable_even_from_the_storage_network`, `test_storage_app_identity_is_read_only_in_compose`, `test_application_identity_is_least_privilege` | P2d |
 | Missing / resized / same-size swapped / retyped objects never get a signed link | Asset service | `test_missing_or_swapped_object_is_never_linked`, `test_same_size_swap_or_retyped_object_is_never_linked` | P2d |
 | No object key, bucket, path or URL argument; presign TTL cap; forced download headers; signatures not logged | catalog-mcp + adapter | `test_discovery_has_no_generic_graphql_tool`, `test_presign_caps_ttl_and_forces_download_headers`, `test_presign_signature_never_reaches_debug_logs` | P2d |
+| Compromised model (obeys a seeded injection): hidden/non-existent tools rejected, model-supplied figures refused, nothing stored, injected price flagged | Agent | `test_compromised_model_is_contained`, `test_compromised_model_is_contained_against_the_real_stack` | P3 |
+| Budgets stop the run before any tool of the exhausting turn (no quote persisted) | Agent | `test_budgets_stop_the_run`, `test_quote_requested_in_the_last_allowed_turn_is_not_run` | P3 |
+| Agent client tokens: one audience per scope, multi-scope tokens rejected, no write scopes | Keycloak + MCP (E2E) | `test_agent_client_gets_each_read_scope_with_one_audience`, `test_multi_scope_agent_token_is_rejected_everywhere`, `test_agent_client_cannot_obtain_write_scopes` | P3 |
 | Unauthorized customer access (BOLA) | API/MCP | — | P4 |
 | Approval bypass, replay, payload tampering, concurrent execution | orders-mcp / API | — | P4 |
 | Malicious S3 object identifiers | catalog-mcp | — | P2 |

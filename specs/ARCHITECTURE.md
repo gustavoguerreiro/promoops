@@ -135,23 +135,27 @@ sequenceDiagram
     S-->>A: structuredContent + text summary
 ```
 
-## 7. Quotation workflow (Phase 3, planned)
+## 7. Quotation workflow (Phase 3, implemented)
+
+The model chooses tools and explains. The quote itself is a deterministic workflow tool in the orchestrator that makes fixed MCP calls with per-server tokens (spec `features/3-agent-orchestration.md`).
 
 ```mermaid
 sequenceDiagram
     participant U as User
-    participant AG as Agent
+    participant AG as Orchestrator + LLM
     participant CAT as catalog-mcp
     participant INV as inventory-mcp
     participant LOG as logistics-mcp
+    participant DB as agent_runs / quotes
     U->>AG: "2,000 blue bottles to Miami in 10 business days?"
-    AG->>CAT: search_products(query, color)
-    AG->>INV: check_stock_availability(sku, 2000)
-    AG->>CAT: get_decoration_options(sku)
-    AG->>INV: estimate_production_lead_time(method, qty)
-    AG->>LOG: calculate_shipping_cost(origin, dest, weight)
-    AG->>CAT: calculate_product_quote(sku, qty, decoration, shipping)
-    Note over CAT: deterministic Decimal pricing, quote ID + expiry
+    AG->>CAT: search_products(text, color)            [model-chosen]
+    AG->>CAT: get_decoration_options(product_code)    [model-chosen]
+    AG->>AG: quoting__prepare_fulfillment_quote(sku, qty, method, ZIP, days)   [inputs only]
+    AG->>CAT: price_product / get_product_details     [workflow]
+    AG->>INV: check_stock_availability (split allowed) [workflow]
+    AG->>LOG: calculate_shipping_cost per allocated warehouse, ship date = production end [workflow]
+    Note over AG: Decimal totals, business-day deadline, service selection, verdict, evidence digest
+    AG->>DB: quote (FEASIBLE/AT_RISK) + run + steps
     AG-->>U: verdict + figures + freshness + assumptions + offer to draft PO
 ```
 

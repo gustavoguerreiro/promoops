@@ -39,6 +39,7 @@ services:
       # Substituted into the realm import file (no secrets are committed in it).
       DEMO_AGENT_CLIENT_SECRET: ${DEMO_AGENT_CLIENT_SECRET:?run make bootstrap}
       DEMO_NOSCOPE_CLIENT_SECRET: ${DEMO_NOSCOPE_CLIENT_SECRET:?run make bootstrap}
+      AGENT_CLIENT_SECRET: ${AGENT_CLIENT_SECRET:?run make bootstrap}
       PROMOOPS_INVENTORY_MCP_RESOURCE: http://localhost:8101/mcp
       PROMOOPS_ORDERS_MCP_RESOURCE: http://localhost:8102/mcp
       PROMOOPS_LOGISTICS_MCP_RESOURCE: http://localhost:8103/mcp
@@ -117,8 +118,7 @@ services:
       PROMOOPS_LOGISTICS_MCP_ALLOWED_ORIGINS: '["http://localhost:8103","http://127.0.0.1:8103"]'
       PROMOOPS_CARRIER_BASE_URL: http://carrier-sim:8202
       PROMOOPS_CARRIER_API_KEY: ${CARRIER_API_KEY:?run make bootstrap}
-      # US federal holidays (fictional company calendar); extend yearly. A table replaces this in Phase 5.
-      PROMOOPS_BUSINESS_HOLIDAYS: '["2026-12-25","2027-01-01","2027-01-18","2027-02-15","2027-05-31","2027-06-18","2027-07-05","2027-09-06","2027-10-11","2027-11-11","2027-11-25","2027-12-24","2027-12-31"]'
+      # Holidays: code default (promoops/logistics/holidays.py), shared with the agent (review R3-03).
     ports: ["127.0.0.1:8103:8103"]
     read_only: true
     cap_drop: [ALL]

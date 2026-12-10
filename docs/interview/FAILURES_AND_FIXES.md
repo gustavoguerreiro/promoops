@@ -45,6 +45,16 @@ Every entry below actually happened in this repository, with the evidence named.
 - **What failed:** `ZoneInfo("America/New_York")` raised `ZoneInfoNotFoundError` on Windows, which has no system tz database.
 - **Fix:** depend on `tzdata` in both the application and the simulator.
 
+## D-19: A budget that stopped the conversation but not the side effect (security/correctness, found by the independent reviewer, Phase 3)
+- **What failed:** budgets were checked before each *model* turn. A turn that used the last allowed turn, or pushed spend over the limit, could still request tools. Those tools ran, including the quote workflow, which persists a quote. The run then reported `budget_exceeded` and told the user not to rely on any figure, while a valid quote ID sat in the database.
+- **Fix:** the budget is checked again after the turn and before any of its tools run. Tests now assert that nothing executed and nothing was stored.
+- **Lesson:** a limit must sit in front of the *effect*, not in front of the next request. Test the side effects of a stopped run, not just its status.
+
+## D-20: Two calendars that disagreed about Christmas (correctness, found by the independent reviewer, Phase 3)
+- **What failed:** logistics-mcp got its holidays from a compose variable, and the agent's own setting defaulted to none. For 11 business days from 2026-12-10, the agent set the deadline on 12-25. After the first fix, the new E2E test found a second default (an orchestrator built without a calendar) with the same bug.
+- **Fix:** one holiday list in code is the default everywhere, with one override variable for both. A parity test covers it, and an E2E test checks it against the running stack.
+- **Lesson:** "configure it the same in two places" is a bug waiting to happen. Give shared business rules one source, and test the defaults, not only the configured path.
+
 ## D-17: The S3 identities could be bypassed through the store's own filer (security, found by the independent reviewer, Phase 2d)
 - **What failed:** least privilege was enforced at the S3 gateway, and the tests proved it there. But `weed server` also starts a master, volume server and filer that accept unauthenticated HTTP. They listened on the compose network, so the catalog simulator container could read and overwrite assets directly.
 - **Fix:** bind the internals to loopback and expose only the S3 gateway; isolate the store on its own network. The E2E suite now probes 8888, 9333 and 8080 from the one application container that shares the network, with a positive control on 8333.

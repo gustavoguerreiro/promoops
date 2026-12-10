@@ -1,5 +1,22 @@
 # Engineering Changelog
 
+## 2026-12-10: Phase 3 (agent orchestration + deterministic fulfillment quote)
+- **Spec:** `specs/features/3-agent-orchestration.md`. **ADR-0006** accepted and revised: provider sessions own an append-only transcript, which preserved thinking requires.
+- **Implemented:**
+  - providers: Anthropic (official SDK; adaptive thinking, effort, refusal fallbacks, prompt caching, fallback-aware usage) and scripted (simulated, no LLM);
+  - the orchestrator: a manual tool-use loop with an allowlist, per-server single-scope tokens, correlation IDs, budgets (checked before tools run) and a grounding check;
+  - the `quoting__prepare_fulfillment_quote` workflow: stock allocation, pricing, carton/weight freight per origin, business-day deadline from a shared holiday calendar, verdict, evidence digest;
+  - migration 0005 (`agent_runs`, `agent_steps`, `quotes`);
+  - catalog master-carton data (additive to 2c);
+  - Keycloak client `promoops-agent`;
+  - CLI `make agent`; demo steps 24–25.
+- **Defects found and fixed:** D-19, D-20, plus 12 review findings (`docs/reviews/phase-3-review.md`).
+- **Verification:**
+  - `make test`: 549 passed.
+  - `make test-e2e`: 32 passed.
+  - `make demo`: complete.
+  - The paid live test was not run.
+
 ## 2026-12-10: Phase 2d (object storage + product assets)
 - **Spec:** `specs/features/2d-object-storage-artwork.md`.
 - **ADR-0008:** SeaweedFS replaces MinIO, whose community images are no longer published; verified by a spike.

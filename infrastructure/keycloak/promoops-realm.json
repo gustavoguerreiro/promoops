@@ -145,6 +145,30 @@
       ]
     },
     {
+      "clientId": "promoops-agent",
+      "name": "PromoOps agent orchestrator (machine identity, Phase 3)",
+      "description": "Confidential client used by the agent orchestrator (spec 3, FR-3-4). Read scopes only: inventory:read, orders:read, logistics:read, catalog:read; one scope per token (exclusive audience). Phase 4 replaces it with user-delegated token exchange.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${AGENT_CLIENT_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect",
+      "defaultClientScopes": [
+        "basic"
+      ],
+      "optionalClientScopes": [
+        "inventory:read",
+        "orders:read",
+        "logistics:read",
+        "catalog:read"
+      ]
+    },
+    {
       "clientId": "promoops-no-scope-client",
       "name": "Negative-test client",
       "description": "May address inventory-mcp (audience) but is never granted inventory:read: demonstrates HTTP 403.",

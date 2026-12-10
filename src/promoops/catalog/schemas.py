@@ -68,6 +68,11 @@ class DecorationView(BaseModel):
     production_business_days: int
 
 
+class ShippingAttributesView(BaseModel):
+    units_per_carton: int = Field(description="Units packed per master carton.")
+    carton_weight_lb: Decimal = Field(description="Gross weight of one full carton, pounds.")
+
+
 class ProductDetailsResult(BaseModel):
     product_code: str
     name: str
@@ -80,6 +85,7 @@ class ProductDetailsResult(BaseModel):
     decoration_method_codes: list[str]
     imprint_areas: list[str]
     pricing_version: str
+    shipping: ShippingAttributesView
     source_system: str
     retrieved_at: datetime
 

@@ -60,6 +60,14 @@ class DecorationMethod:
 
 
 @dataclass(frozen=True)
+class ShippingAttributes:
+    """Master carton data used to quote freight (spec 3, FR-3-12)."""
+
+    units_per_carton: int
+    carton_weight_lb: Decimal
+
+
+@dataclass(frozen=True)
 class CatalogProduct:
     code: str
     name: str
@@ -72,6 +80,7 @@ class CatalogProduct:
     decorations: tuple[DecorationMethod, ...]
     imprint_areas: tuple[str, ...]
     pricing_version: str
+    shipping: ShippingAttributes
 
 
 @dataclass(frozen=True)
