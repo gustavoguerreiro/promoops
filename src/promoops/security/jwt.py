@@ -110,6 +110,7 @@ class JwtValidator:
         jwks: JwksCache,
         leeway_seconds: int = 30,
         required_token_type: str | None = "Bearer",  # noqa: S107  # a token *type*, not a secret
+        exclusive_audience: bool = False,
     ) -> None:
         self._issuer = issuer
         self._audience = audience
@@ -118,6 +119,9 @@ class JwtValidator:
         # Keycloak marks access tokens `typ: "Bearer"` (ID tokens "ID", refresh "Refresh"). Requiring it
         # stops other RS256-signed token types from being used as access tokens (security review L-4).
         self._required_token_type = required_token_type
+        # MCP servers require `aud` to be exactly themselves: a token audienced for several resource servers
+        # could be replayed from one to another (review R2a-03, ADR-0004).
+        self._exclusive_audience = exclusive_audience
 
     @property
     def audience(self) -> str:
@@ -167,6 +171,8 @@ class JwtValidator:
         client_id = claims.get("azp") or claims.get("client_id") or ""
         raw_aud = claims.get("aud")
         token_audiences = (raw_aud,) if isinstance(raw_aud, str) else tuple(str(a) for a in raw_aud or ())
+        if self._exclusive_audience and token_audiences != (self._audience,):
+            raise TokenValidationError("audience_not_exclusive")
         return Principal(
             subject=str(claims["sub"]),
             client_id=str(client_id),

@@ -18,6 +18,10 @@ _KV_SECRET_RE = re.compile(r"(?i)\b(password|passwd|secret|client_secret|api[_-]
 _QUOTED_SECRET_RE = re.compile(
     r"""(?i)(["'](?:password|passwd|secret|client_secret|api[_-]?key|token|access_token)["']\s*:\s*)["'][^"']*["']"""
 )
+# <password>x</password> and <ns0:password>x</ns0:password> (SOAP / XML payloads)
+_XML_SECRET_RE = re.compile(
+    r"(?is)(<(?:[A-Za-z0-9_-]+:)?(password|secret|client_secret|token)>)(.*?)(</(?:[A-Za-z0-9_-]+:)?\2>)"
+)
 _BASIC_RE = re.compile(r"(?i)basic\s+[A-Za-z0-9+/]+=*")
 # scheme://user:password@host -> scheme://user:[REDACTED]@host (e.g. database URLs in error messages)
 _URL_USERINFO_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://[^/\s:@]+):[^/\s@]+@")
@@ -34,6 +38,7 @@ _STANDARD_ATTRS = frozenset(
 def redact(text: str) -> str:
     text = _BEARER_RE.sub(f"Bearer {REDACTED}", text)
     text = _BASIC_RE.sub(f"Basic {REDACTED}", text)
+    text = _XML_SECRET_RE.sub(lambda m: f"{m.group(1)}{REDACTED}{m.group(4)}", text)
     text = _JWT_RE.sub(REDACTED, text)
     text = _URL_USERINFO_RE.sub(lambda m: f"{m.group(1)}:{REDACTED}@", text)
     text = _QUOTED_SECRET_RE.sub(lambda m: f'{m.group(1)}"{REDACTED}"', text)
@@ -77,5 +82,6 @@ def configure_logging(level: str = "INFO") -> None:
     root.handlers[:] = [handler]
     root.setLevel(level.upper())
     # httpx logs full URLs at INFO; keep it quiet by default.
-    for noisy in ("httpx", "httpx2", "uvicorn.access"):
+    # zeep logs whole SOAP envelopes (credentials included) at DEBUG: never let them through (review R2a-01).
+    for noisy in ("httpx", "httpx2", "uvicorn.access", "zeep"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

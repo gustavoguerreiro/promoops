@@ -39,6 +39,7 @@ async def serve() -> None:
             host=os.environ.get("PROMOOPS_BIND_HOST", "127.0.0.1"),
             port=int(os.environ.get("PROMOOPS_PORT", "8000")),
             log_config=None,
+            proxy_headers=False,
             timeout_graceful_shutdown=10,
         )
         try:

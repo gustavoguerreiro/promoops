@@ -7,10 +7,13 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 # Dependencies first (cached layer), then the project itself. --frozen: uv.lock is the source of truth.
 COPY pyproject.toml uv.lock ./
+# Workspace member manifest: needed to resolve the lockfile, the simulator itself is not installed here.
+COPY integrations/legacy-erp/pyproject.toml integrations/legacy-erp/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
 COPY README.md alembic.ini ./
 COPY src ./src
 COPY database ./database
+COPY contracts ./contracts
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 
 FROM python:3.13-slim-bookworm AS runtime

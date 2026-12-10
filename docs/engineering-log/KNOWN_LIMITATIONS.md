@@ -22,6 +22,11 @@
 - Images are pinned by tag, not digest. Compose sets no CPU or memory limits.
 
 ## Functional
+- **orders-mcp is not customer-scoped yet:** any `orders:read` token sees every customer's orders. Ownership checks arrive with customer assignments in Phase 4.
+- There is no circuit breaker in front of the ERP: bounded retries and timeouts only (spec 2a §14).
+- zeep parses ERP responses synchronously on the event loop. The 1 MiB response cap bounds the stall, but it is not zero.
+- The simulator's PO 99906 flaky behaviour is per-process state, so its test assumes a fresh simulator per session.
+- zeep loads the (local) WSDL synchronously while orders-mcp starts. This is a one-off at startup, not on the request path.
 - The allocation plan may choose a warehouse whose data is stale. Staleness is reported (`stale_data`, a note) but does not change the decision. This policy awaits a decision (see `docs/PROJECT_STATUS.md`).
 - Warehouse selection ignores shipping distance. Proximity arrives with the logistics integration.
 - The REST API has no client in Keycloak that obtains the `promoops-api` audience yet. API auth is verified with locally minted tokens in tests, not with Keycloak.

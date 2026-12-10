@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Fictional legacy ERP order service (PromoOps simulation). SOAP 1.1, document/literal.
+  Shape inspired by the public PromoStandards Order Status 1.0.0 WSDL (numeric status IDs, free-text status
+  names, in-band error messages, credentials in the body), but it is NOT a PromoStandards service and uses
+  its own namespace. Source of truth for both the simulator and the application adapter (ADR-0007).
+-->
+<wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+                  xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+                  xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+                  xmlns:tns="urn:promoops:legacy-erp:orders:v1"
+                  targetNamespace="urn:promoops:legacy-erp:orders:v1"
+                  name="LegacyErpOrderService">
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:promoops:legacy-erp:orders:v1" elementFormDefault="qualified"
+                xmlns:tns="urn:promoops:legacy-erp:orders:v1">
+
+      <xsd:simpleType name="Token64"><xsd:restriction base="xsd:token"><xsd:minLength value="1"/><xsd:maxLength value="64"/></xsd:restriction></xsd:simpleType>
+      <xsd:simpleType name="ErpOrderNumber"><xsd:restriction base="xsd:string"><xsd:pattern value="[0-9]{4,10}"/></xsd:restriction></xsd:simpleType>
+      <xsd:simpleType name="ReferenceNumber"><xsd:restriction base="xsd:string"><xsd:pattern value="[0-9]{4,10}|F[0-9]{7,9}"/></xsd:restriction></xsd:simpleType>
+      <xsd:simpleType name="WsVersion"><xsd:restriction base="xsd:string"><xsd:enumeration value="1.0.0"/></xsd:restriction></xsd:simpleType>
+
+      <xsd:complexType name="ErrorMessage">
+        <xsd:sequence>
+          <xsd:element name="code" type="xsd:int"/>
+          <xsd:element name="description"><xsd:simpleType><xsd:restriction base="xsd:string"><xsd:maxLength value="256"/></xsd:restriction></xsd:simpleType></xsd:element>
+        </xsd:sequence>
+      </xsd:complexType>
+
+      <!-- GetOrderStatus -->
+      <xsd:element name="GetOrderStatusRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="wsVersion" type="tns:WsVersion"/>
+            <xsd:element name="id" type="tns:Token64"/>
+            <xsd:element name="password" type="tns:Token64"/>
+            <!-- 1 = purchase order number, 2 = factory (ERP) order number -->
+            <xsd:element name="queryType"><xsd:simpleType><xsd:restriction base="xsd:int"><xsd:enumeration value="1"/><xsd:enumeration value="2"/></xsd:restriction></xsd:simpleType></xsd:element>
+            <xsd:element name="referenceNumber" type="tns:ReferenceNumber"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:complexType name="OrderStatusDetail">
+        <xsd:sequence>
+          <xsd:element name="factoryOrderNumber" type="tns:Token64"/>
+          <xsd:element name="statusID" type="xsd:int"/>
+          <xsd:element name="statusName" type="xsd:string" minOccurs="0"/>
+          <xsd:element name="expectedShipDate" type="xsd:date" minOccurs="0" nillable="true"/>
+          <xsd:element name="expectedDeliveryDate" type="xsd:date" minOccurs="0" nillable="true"/>
+          <xsd:element name="additionalExplanation" minOccurs="0"><xsd:simpleType><xsd:restriction base="xsd:string"><xsd:maxLength value="1024"/></xsd:restriction></xsd:simpleType></xsd:element>
+          <!-- Local ERP time, no timezone (legacy behaviour). -->
+          <xsd:element name="validTimestamp" type="xsd:dateTime"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:complexType name="OrderStatus">
+        <xsd:sequence>
+          <xsd:element name="purchaseOrderNumber" type="tns:ErpOrderNumber"/>
+          <xsd:element name="OrderStatusDetailArray">
+            <xsd:complexType><xsd:sequence><xsd:element name="OrderStatusDetail" type="tns:OrderStatusDetail" maxOccurs="unbounded"/></xsd:sequence></xsd:complexType>
+          </xsd:element>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:element name="GetOrderStatusResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="OrderStatusArray" minOccurs="0">
+              <xsd:complexType><xsd:sequence><xsd:element name="OrderStatus" type="tns:OrderStatus" maxOccurs="unbounded"/></xsd:sequence></xsd:complexType>
+            </xsd:element>
+            <xsd:element name="ErrorMessage" type="tns:ErrorMessage" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <!-- GetPurchaseOrder -->
+      <xsd:element name="GetPurchaseOrderRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="wsVersion" type="tns:WsVersion"/>
+            <xsd:element name="id" type="tns:Token64"/>
+            <xsd:element name="password" type="tns:Token64"/>
+            <xsd:element name="purchaseOrderNumber" type="tns:ErpOrderNumber"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:complexType name="LineItem">
+        <xsd:sequence>
+          <xsd:element name="lineNumber" type="xsd:int"/>
+          <xsd:element name="itemNumber" type="tns:Token64"/>
+          <xsd:element name="description" type="xsd:string"/>
+          <xsd:element name="quantityOrdered" type="xsd:int"/>
+          <xsd:element name="quantityShipped" type="xsd:int"/>
+          <xsd:element name="unitPrice" type="xsd:decimal"/>
+          <xsd:element name="decorationCode" type="xsd:string" minOccurs="0"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:complexType name="PurchaseOrder">
+        <xsd:sequence>
+          <xsd:element name="purchaseOrderNumber" type="tns:ErpOrderNumber"/>
+          <xsd:element name="customerNumber" type="tns:Token64"/>
+          <xsd:element name="customerName" type="xsd:string"/>
+          <xsd:element name="orderDate" type="xsd:date"/>
+          <xsd:element name="requestedInHandsDate" type="xsd:date" minOccurs="0" nillable="true"/>
+          <xsd:element name="currency"><xsd:simpleType><xsd:restriction base="xsd:string"><xsd:pattern value="[A-Z]{3}"/></xsd:restriction></xsd:simpleType></xsd:element>
+          <xsd:element name="LineItemArray">
+            <xsd:complexType><xsd:sequence><xsd:element name="LineItem" type="tns:LineItem" maxOccurs="unbounded"/></xsd:sequence></xsd:complexType>
+          </xsd:element>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:element name="GetPurchaseOrderResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="PurchaseOrder" type="tns:PurchaseOrder" minOccurs="0"/>
+            <xsd:element name="ErrorMessage" type="tns:ErrorMessage" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <!-- GetOpenOrders (paginated) -->
+      <xsd:element name="GetOpenOrdersRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="wsVersion" type="tns:WsVersion"/>
+            <xsd:element name="id" type="tns:Token64"/>
+            <xsd:element name="password" type="tns:Token64"/>
+            <xsd:element name="pageNumber"><xsd:simpleType><xsd:restriction base="xsd:int"><xsd:minInclusive value="1"/><xsd:maxInclusive value="1000"/></xsd:restriction></xsd:simpleType></xsd:element>
+            <xsd:element name="pageSize"><xsd:simpleType><xsd:restriction base="xsd:int"><xsd:minInclusive value="1"/><xsd:maxInclusive value="100"/></xsd:restriction></xsd:simpleType></xsd:element>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:complexType name="OpenOrder">
+        <xsd:sequence>
+          <xsd:element name="purchaseOrderNumber" type="tns:ErpOrderNumber"/>
+          <xsd:element name="factoryOrderNumber" type="tns:Token64"/>
+          <xsd:element name="statusID" type="xsd:int"/>
+          <xsd:element name="expectedShipDate" type="xsd:date" minOccurs="0" nillable="true"/>
+          <xsd:element name="expectedDeliveryDate" type="xsd:date" minOccurs="0" nillable="true"/>
+          <xsd:element name="requestedInHandsDate" type="xsd:date" minOccurs="0" nillable="true"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:element name="GetOpenOrdersResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="OpenOrderArray" minOccurs="0">
+              <xsd:complexType><xsd:sequence><xsd:element name="OpenOrder" type="tns:OpenOrder" minOccurs="0" maxOccurs="unbounded"/></xsd:sequence></xsd:complexType>
+            </xsd:element>
+            <xsd:element name="totalPages" type="xsd:int" minOccurs="0"/>
+            <xsd:element name="ErrorMessage" type="tns:ErrorMessage" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="GetOrderStatusRequestMessage"><wsdl:part name="parameters" element="tns:GetOrderStatusRequest"/></wsdl:message>
+  <wsdl:message name="GetOrderStatusResponseMessage"><wsdl:part name="parameters" element="tns:GetOrderStatusResponse"/></wsdl:message>
+  <wsdl:message name="GetPurchaseOrderRequestMessage"><wsdl:part name="parameters" element="tns:GetPurchaseOrderRequest"/></wsdl:message>
+  <wsdl:message name="GetPurchaseOrderResponseMessage"><wsdl:part name="parameters" element="tns:GetPurchaseOrderResponse"/></wsdl:message>
+  <wsdl:message name="GetOpenOrdersRequestMessage"><wsdl:part name="parameters" element="tns:GetOpenOrdersRequest"/></wsdl:message>
+  <wsdl:message name="GetOpenOrdersResponseMessage"><wsdl:part name="parameters" element="tns:GetOpenOrdersResponse"/></wsdl:message>
+
+  <wsdl:portType name="OrderServicePortType">
+    <wsdl:operation name="GetOrderStatus">
+      <wsdl:input message="tns:GetOrderStatusRequestMessage"/>
+      <wsdl:output message="tns:GetOrderStatusResponseMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetPurchaseOrder">
+      <wsdl:input message="tns:GetPurchaseOrderRequestMessage"/>
+      <wsdl:output message="tns:GetPurchaseOrderResponseMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="GetOpenOrders">
+      <wsdl:input message="tns:GetOpenOrdersRequestMessage"/>
+      <wsdl:output message="tns:GetOpenOrdersResponseMessage"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="OrderServiceBinding" type="tns:OrderServicePortType">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="GetOrderStatus">
+      <soap:operation soapAction="GetOrderStatus" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetPurchaseOrder">
+      <soap:operation soapAction="GetPurchaseOrder" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetOpenOrders">
+      <soap:operation soapAction="GetOpenOrders" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="LegacyErpOrderService">
+    <wsdl:port name="OrderServicePort" binding="tns:OrderServiceBinding">
+      <!-- Placeholder; the adapter injects the configured address (ADR-0007). -->
+      <soap:address location="http://legacy-erp:8201/erp/OrderService"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

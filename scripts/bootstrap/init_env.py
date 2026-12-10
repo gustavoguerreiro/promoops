@@ -1,7 +1,7 @@
 """Create .env from .env.example, filling __GENERATE__ placeholders with random local-only secrets.
 
-Never overwrites an existing .env, so re-running `make bootstrap` cannot rotate secrets
-under a running stack.
+Never overwrites existing values, so re-running `make bootstrap` cannot rotate secrets under a running
+stack; keys added to .env.example later are appended to an existing .env.
 """
 
 import secrets
@@ -13,17 +13,23 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def main() -> int:
     target, template = ROOT / ".env", ROOT / ".env.example"
-    if target.exists():
-        print(".env already exists; leaving it unchanged.")
-        return 0
-    lines = []
+    existing = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
+    present = {line.split("=", 1)[0] for line in existing if "=" in line and not line.startswith("#")}
+    added: list[str] = []
     for line in template.read_text(encoding="utf-8").splitlines():
+        key = line.split("=", 1)[0] if "=" in line and not line.startswith("#") else None
+        if existing and (key is None or key in present):
+            continue
         if line.endswith("=__GENERATE__"):
             line = line.replace("__GENERATE__", secrets.token_urlsafe(24))
-        lines.append(line)
-    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        added.append(line)
+    if existing and not added:
+        print(".env is up to date; leaving it unchanged.")
+        return 0
+    target.write_text("\n".join(existing + added) + "\n", encoding="utf-8")
     target.chmod(0o600)  # owner-only on POSIX; best effort on Windows
-    print("Created .env with freshly generated local secrets.")
+    keys = [ln.split("=", 1)[0] for ln in added if "=" in ln and not ln.startswith("#")]
+    print(f"{'Updated' if existing else 'Created'} .env; generated: {', '.join(keys)}.")
     return 0
 
 

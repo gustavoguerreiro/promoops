@@ -61,7 +61,7 @@ async def mcp_server(
     app = create_inventory_mcp_app(
         settings,
         session_factory=session_factory,
-        token_verifier=McpJwtTokenVerifier(make_validator(resource, jwks_http)),
+        token_verifier=McpJwtTokenVerifier(make_validator(resource, jwks_http, exclusive_audience=True)),
     )
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_config=None, lifespan="on"))
     task = asyncio.create_task(server.serve())

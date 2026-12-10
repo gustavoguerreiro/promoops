@@ -7,6 +7,7 @@ x-promoops-env: &promoops-env
   PROMOOPS_OIDC_ISSUER: http://localhost:8180/realms/promoops
   PROMOOPS_OIDC_JWKS_URL: http://keycloak:8080/realms/promoops/protocol/openid-connect/certs
   PROMOOPS_INVENTORY_MCP_RESOURCE: http://localhost:8101/mcp
+  PROMOOPS_ORDERS_MCP_RESOURCE: http://localhost:8102/mcp
   PROMOOPS_LOG_LEVEL: INFO
 
 services:
@@ -37,6 +38,7 @@ services:
       DEMO_AGENT_CLIENT_SECRET: ${DEMO_AGENT_CLIENT_SECRET:?run make bootstrap}
       DEMO_NOSCOPE_CLIENT_SECRET: ${DEMO_NOSCOPE_CLIENT_SECRET:?run make bootstrap}
       PROMOOPS_INVENTORY_MCP_RESOURCE: http://localhost:8101/mcp
+      PROMOOPS_ORDERS_MCP_RESOURCE: http://localhost:8102/mcp
     ports: ["127.0.0.1:8180:8080"]
     volumes:
       - ./infrastructure/keycloak/promoops-realm.json:/opt/keycloak/data/import/promoops-realm.json:ro
@@ -79,6 +81,58 @@ services:
       # Avoid a cold-start window where the first JWKS fetch fails and is then rate limited (review F-13).
       keycloak: { condition: service_healthy }
 
+  orders-mcp:
+    image: promoops:local
+    command: ["python", "-m", "promoops.mcp_servers.orders"]
+    environment:
+      <<: *promoops-env
+      PROMOOPS_PORT: "8102"
+      PROMOOPS_ORDERS_MCP_ALLOWED_HOSTS: '["localhost:8102","127.0.0.1:8102"]'
+      PROMOOPS_ORDERS_MCP_ALLOWED_ORIGINS: '["http://localhost:8102","http://127.0.0.1:8102"]'
+      PROMOOPS_ERP_ENDPOINT_URL: http://legacy-erp:8201/erp/OrderService
+      PROMOOPS_ERP_WSDL_PATH: /app/contracts/legacy-erp/LegacyErpOrderService.wsdl
+      PROMOOPS_ERP_USERNAME: promoops-orders
+      PROMOOPS_ERP_PASSWORD: ${ERP_SERVICE_PASSWORD:?run make bootstrap}
+    ports: ["127.0.0.1:8102:8102"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      keycloak: { condition: service_healthy }
+      # Startup ordering only: orders-mcp stays ready if the ERP later goes down (spec 2a §13).
+      legacy-erp: { condition: service_healthy }
+
+  # ---- Simulated external system: legacy ERP (SOAP) with its own database ------------------------
+  erp-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: legacy_erp
+      POSTGRES_USER: erp
+      POSTGRES_PASSWORD: ${ERP_DB_PASSWORD:?run make bootstrap}
+    volumes: [erpdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erp -d legacy_erp"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  legacy-erp:
+    build:
+      context: .
+      dockerfile: integrations/legacy-erp/Dockerfile
+    image: promoops-legacy-erp:local
+    environment:
+      ERP_SIM_DATABASE_DSN: postgresql://erp:${ERP_DB_PASSWORD:?run make bootstrap}@erp-db:5432/legacy_erp
+      ERP_SIM_USERNAME: promoops-orders
+      ERP_SIM_PASSWORD: ${ERP_SERVICE_PASSWORD:?run make bootstrap}
+    ports: ["127.0.0.1:8201:8201"]  # exposed only so the WSDL can be inspected from the host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      erp-db: { condition: service_healthy }
+
   api:
     image: promoops:local
     command: ["python", "-m", "promoops.api"]
@@ -96,3 +150,4 @@ services:
 
 volumes:
   pgdata:
+  erpdata:

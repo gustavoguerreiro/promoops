@@ -6,7 +6,7 @@ COMPOSE := docker compose
 
 help:
 	@echo "bootstrap  install locked deps, create .env with generated local secrets"
-	@echo "up         build image and start postgres, keycloak, migrations, inventory-mcp, api"
+	@echo "up         build images; start postgres, keycloak, migrations, inventory-mcp, orders-mcp, api, ERP sim"
 	@echo "seed       load deterministic synthetic data (idempotent)"
 	@echo "demo       run the MCP client demo against the running stack"
 	@echo "test       unit + integration + MCP contract tests (needs Docker for Testcontainers)"
@@ -23,6 +23,7 @@ up:
 
 seed:
 	$(COMPOSE) run --rm migrate python -m promoops.db.seed
+	$(COMPOSE) run --rm legacy-erp python -m legacy_erp_sim seed
 
 demo:
 	uv run --env-file .env python -m promoops.demo

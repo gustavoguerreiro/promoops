@@ -33,6 +33,7 @@ async def serve() -> None:
                 min_refresh_interval_seconds=settings.jwks_min_refresh_interval_seconds,
             ),
             leeway_seconds=settings.jwt_leeway_seconds,
+            exclusive_audience=True,
         )
         app = create_inventory_mcp_app(
             settings,

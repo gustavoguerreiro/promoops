@@ -102,7 +102,8 @@ class ToolInvocation(Base):
     __tablename__ = "tool_invocations"
     __table_args__ = (
         CheckConstraint(
-            "outcome IN ('success', 'tool_error', 'forbidden', 'internal_error')", name="outcome_valid"
+            "outcome IN ('success', 'tool_error', 'upstream_error', 'forbidden', 'internal_error')",
+            name="outcome_valid",
         ),
     )
 

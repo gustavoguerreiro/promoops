@@ -93,3 +93,9 @@ def test_list_extras_are_redacted() -> None:
     record.items = ["Bearer abc.def.ghi", "plain"]
     payload = json.loads(JsonFormatter().format(record))
     assert "abc.def.ghi" not in json.dumps(payload)
+
+
+def test_xml_password_elements_are_redacted() -> None:
+    envelope = "<ns0:id>u</ns0:id><ns0:password>S3cr3t!</ns0:password><password>p2</password>"
+    out = redact(envelope)
+    assert "S3cr3t!" not in out and "p2" not in out and "<ns0:id>u</ns0:id>" in out

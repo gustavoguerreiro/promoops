@@ -10,6 +10,9 @@
 | keycloak | quay.io/keycloak/keycloak:26.x (pinned in compose) | 8180 | OIDC provider; realm imported from `infrastructure/keycloak/promoops-realm.json` |
 | migrate | promoops image | — | One-shot `alembic upgrade head` |
 | inventory-mcp | promoops image | 8101 | MCP server (Streamable HTTP) |
+| orders-mcp | promoops image | 8102 | MCP server; calls the ERP with its own service credential |
+| legacy-erp | promoops-legacy-erp image (`integrations/legacy-erp/Dockerfile`) | 8201 | Simulated SOAP ERP (exposed on the host only to inspect the WSDL) |
+| erp-db | postgres:17-alpine | — (internal only) | Legacy ERP database; the application never connects to it |
 | api | promoops image | 8000 | FastAPI |
 
 There is one application image (`Dockerfile`) with one entrypoint per service. That is justified because all services share the `promoops` package. Separate images per service can be introduced when the dependency footprints diverge (e.g. the SOAP simulator) — see ADR-0001.

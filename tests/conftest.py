@@ -5,18 +5,23 @@
 - PostgreSQL: a real postgres:17 container via Testcontainers, migrated with Alembic and seeded.
 """
 
+import asyncio
 import base64
 import shutil
+import socket
 import subprocess
 import threading
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import httpx
 import jwt
 import pytest
+import uvicorn
 from cryptography.hazmat.primitives.asymmetric import rsa
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -126,12 +131,15 @@ def make_token(rsa_key: rsa.RSAPrivateKey) -> TokenFactory:
     return factory
 
 
-def make_validator(audience: str, http: httpx.AsyncClient, **kwargs: Any) -> JwtValidator:
+def make_validator(
+    audience: str, http: httpx.AsyncClient, *, exclusive_audience: bool = False, **kwargs: Any
+) -> JwtValidator:
     return JwtValidator(
         issuer=TEST_ISSUER,
         audience=audience,
         jwks=JwksCache(TEST_JWKS_URL, http, **kwargs),
         leeway_seconds=30,
+        exclusive_audience=exclusive_audience,
     )
 
 
@@ -206,3 +214,86 @@ def make_settings(database_url: str, **overrides: Any) -> Settings:
     }
     values.update(overrides)
     return Settings(_env_file=None, **values)  # type: ignore[call-arg]
+
+
+# ------------------------------------------------------------------------------ legacy ERP simulator
+
+ERP_TEST_USER = "promoops-orders"
+ERP_TEST_PASSWORD = "test-erp-password"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+ERP_WSDL = REPO_ROOT / "contracts" / "legacy-erp" / "LegacyErpOrderService.wsdl"
+ERP_SCHEMA_SQL = REPO_ROOT / "database" / "legacy-schema" / "001_legacy_erp.sql"
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+@asynccontextmanager
+async def serve_app(app: Any, port: int, *, graceful_seconds: int = 1) -> AsyncIterator[str]:
+    """Run an ASGI app with uvicorn on a loopback port for the duration of the context."""
+    server = uvicorn.Server(
+        uvicorn.Config(
+            app,
+            host="127.0.0.1",
+            port=port,
+            log_config=None,
+            lifespan="on",
+            timeout_graceful_shutdown=graceful_seconds,
+        )
+    )
+    task = asyncio.create_task(server.serve())
+    for _ in range(300):
+        if server.started:
+            break
+        if task.done():
+            task.result()  # surface startup errors
+        await asyncio.sleep(0.05)
+    assert server.started, "uvicorn did not start"
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        await task
+
+
+@pytest.fixture(scope="session")
+async def erp_dsn(database_url: str) -> str:
+    """A separate database for the legacy ERP inside the test Postgres container (the app never uses it)."""
+    import asyncpg
+
+    admin_dsn = database_url.replace("postgresql+asyncpg://", "postgresql://")
+    conn = await asyncpg.connect(admin_dsn)
+    try:
+        exists = await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = 'legacy_erp_test'")
+        if not exists:
+            await conn.execute("CREATE DATABASE legacy_erp_test")
+    finally:
+        await conn.close()
+    return admin_dsn.rsplit("/", 1)[0] + "/legacy_erp_test"
+
+
+@pytest.fixture(scope="session")
+async def erp_url(erp_dsn: str) -> AsyncIterator[str]:
+    import asyncpg
+    from legacy_erp_sim.app import SimConfig, create_app
+    from legacy_erp_sim.seed import seed as seed_erp
+
+    app = create_app(
+        SimConfig(
+            database_dsn=erp_dsn,
+            username=ERP_TEST_USER,
+            password=ERP_TEST_PASSWORD,
+            wsdl_path=ERP_WSDL,
+            schema_sql_path=ERP_SCHEMA_SQL,
+        )
+    )
+    async with serve_app(app, free_port()) as base:  # lifespan applies the legacy DDL
+        conn = await asyncpg.connect(erp_dsn)
+        try:
+            await seed_erp(conn)
+        finally:
+            await conn.close()
+        yield f"{base}/erp/OrderService"

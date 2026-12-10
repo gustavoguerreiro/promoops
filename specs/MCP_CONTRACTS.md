@@ -92,11 +92,27 @@ Argument-schema violations are rejected by the SDK before the tool runs (`isErro
 
 `get_inventory_levels`, `find_low_stock_products`, `get_inventory_movements`, `estimate_production_lead_time` (production lives in inventory-mcp until a separate boundary is justified; see ADR-0002).
 
+## orders-mcp — Phase 2a (implemented)
+
+Resource URI (local default): `http://localhost:8102/mcp`. Server-wide and per-tool scope: `orders:read`. Backed by the simulated legacy ERP over SOAP. The full contract is in [`features/2a-legacy-erp-orders.md`](features/2a-legacy-erp-orders.md).
+
+| Tool | Input | Notes |
+|---|---|---|
+| `get_order_status` | `purchase_order_number` (`^PO-[0-9]{4,10}$`) | One entry per factory order: lifecycle, dates, delay flags vs. business date (America/New_York), `status_as_of` (UTC). ERP status text and explanations are untrusted |
+| `get_purchase_order` | same | Lines with Decimal unit and extended prices (JSON strings); `order_total` |
+| `list_delayed_orders` | `limit` 1–100, default 25 | Most overdue first; `orders_scanned`; `truncated` if the limit or the 20-page scan cap cut the list |
+
+**Errors:** `ORDER_NOT_FOUND`, `ERP_UNAVAILABLE`, `ERP_TIMEOUT`, `ERP_BAD_RESPONSE`, `ERP_ERROR` (audited as `upstream_error`), plus `INVALID_ARGUMENT`, `FORBIDDEN`, `TIMEOUT` and `INTERNAL_ERROR`.
+
+**Side effects:** none (read-only). One audit row per call that reaches the tool body.
+
+**Not yet:** customer scoping. `orders:read` sees every customer's orders until Phase 4 introduces customer assignments.
+
 ## Planned servers (Phase 2+)
 
 | Server | Tools | Scopes |
 |---|---|---|
-| orders-mcp | `get_order_status`, `get_purchase_order`, `list_delayed_orders`, `create_purchase_order_draft`, `submit_purchase_order_for_approval`, `submit_approved_purchase_order` | `orders:read`, `orders:draft`, `orders:request_approval`, `orders:execute` |
+| orders-mcp (Phase 4 additions) | `create_purchase_order_draft`, `submit_purchase_order_for_approval`, `submit_approved_purchase_order` | `orders:draft`, `orders:request_approval`, `orders:execute` |
 | logistics-mcp | `track_shipment`, `calculate_shipping_cost`, `estimate_delivery_date`, `list_shipment_exceptions` | `logistics:read` |
 | catalog-mcp | `search_products`, `get_product_details`, `get_decoration_options`, `calculate_product_quote`, `get_product_artwork` | `catalog:read` |
 | crm-mcp | `get_customer_profile`, `get_customer_order_history`, `create_support_ticket` | `crm:read`, `crm:tickets:create` |

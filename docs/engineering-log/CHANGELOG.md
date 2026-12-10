@@ -1,5 +1,25 @@
 # Engineering Changelog
 
+## 2026-12-10: Phase 2a (legacy ERP over SOAP + orders-mcp)
+- **Spec:** `specs/features/2a-legacy-erp-orders.md`. **ADR:** 0007 (contract-first SOAP; hand-written simulator because spyne is unmaintained; hardened zeep adapter).
+- **Implemented:**
+  - WSDL contract and legacy schema (`ORDHDR`/`ORDLIN`/`ORDSTH`/`CUSMST`/`STSMST`);
+  - simulator workspace package with deterministic fault injection;
+  - async zeep adapter with bounded transport and scoped retries;
+  - order domain (lifecycle, delay rule, Decimal money);
+  - orders-mcp with 3 tools;
+  - shared MCP plumbing, with inventory-mcp refactored onto it;
+  - migration 0002 (`upstream_error` outcome);
+  - compose services erp-db, legacy-erp and orders-mcp;
+  - Keycloak `orders:read` scope;
+  - demo steps 8–14.
+- **Defects found and fixed:** D-08 to D-12 (`docs/interview/FAILURES_AND_FIXES.md`), plus 12 review findings (`docs/reviews/phase-2a-review.md`).
+- **Verification:**
+  - `make test`: 239 passed.
+  - `make test-e2e`: 11 passed.
+  - `make demo`: complete.
+  - lint and typecheck clean.
+
 ## 2026-12-10: Phase 0 (research, specs) and Phase 1 (secure MCP vertical slice)
 
 **Specs:** `specs/*`, ADR-0001…0006, `docs/security/*`, `docs/mcp/compatibility-policy.md`.

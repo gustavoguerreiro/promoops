@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from promoops.errors import DomainError
 from promoops.inventory import repository
 from promoops.inventory.domain import WarehouseStock, decide_availability, is_stale
 from promoops.inventory.schemas import (
@@ -17,14 +18,10 @@ from promoops.inventory.schemas import (
 SOURCE_SYSTEM = "promoops-inventory-db"
 
 
-class InventoryError(Exception):
-    """A business-level failure with a stable, client-visible code."""
+class InventoryError(DomainError):
+    """A business-level inventory failure with a stable, client-visible code."""
 
-    code: str = "INVENTORY_ERROR"
-
-    def __init__(self, message: str) -> None:
-        super().__init__(message)
-        self.message = message
+    code = "INVENTORY_ERROR"
 
 
 class SkuNotFoundError(InventoryError):

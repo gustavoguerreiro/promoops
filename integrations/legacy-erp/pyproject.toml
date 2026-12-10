@@ -1,0 +1,23 @@
+[project]
+name = "promoops-legacy-erp-sim"
+version = "0.1.0"
+description = "Simulated legacy ERP exposing a SOAP 1.1 order service (PromoOps test double; synthetic data)."
+requires-python = ">=3.13,<3.14"
+# Deliberately independent of the `promoops` application package: it stands in for an external system.
+dependencies = [
+    "asyncpg>=0.32.0",
+    "lxml>=6.2",
+    "starlette>=1.10.0",
+    "tzdata>=2025.2",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[project.scripts]
+legacy-erp-sim = "legacy_erp_sim.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "legacy_erp_sim"

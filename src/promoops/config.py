@@ -37,6 +37,21 @@ class Settings(BaseSettings):
     inventory_stale_after_hours: int = Field(default=24, ge=1, le=24 * 30)
     tool_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
 
+    # --- Orders MCP server + legacy ERP adapter ------------------------------------------------
+    orders_mcp_resource: str = "http://localhost:8102/mcp"
+    orders_mcp_allowed_hosts: list[str] = ["localhost:8102", "127.0.0.1:8102"]
+    orders_mcp_allowed_origins: list[str] = ["http://localhost:8102", "http://127.0.0.1:8102"]
+    # Must exceed the adapter's worst case: (1 + retries) x attempt timeout + backoff.
+    orders_tool_timeout_seconds: float = Field(default=15.0, gt=0, le=60)
+    erp_endpoint_url: str = "http://localhost:8201/erp/OrderService"
+    erp_wsdl_path: str = "contracts/legacy-erp/LegacyErpOrderService.wsdl"
+    erp_username: str = "promoops-orders"
+    erp_password: SecretStr = SecretStr("")
+    erp_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
+    erp_max_retries: int = Field(default=2, ge=0, le=5)
+    business_time_zone: str = "America/New_York"  # calendar used to judge "late"
+    erp_time_zone: str = "America/New_York"  # zone of the ERP's zone-less local timestamps
+
     # --- API ------------------------------------------------------------------------------------
     api_audience: str = "promoops-api"
 

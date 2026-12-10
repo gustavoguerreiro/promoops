@@ -197,3 +197,15 @@ async def test_non_access_token_types_rejected(
     assert await reason(make_validator(AUD, jwks_http), make_token(audience=AUD, token_type=token_type)) == (
         "wrong_token_type"
     )
+
+
+async def test_exclusive_audience_rejects_multi_resource_tokens(
+    make_token: TokenFactory, jwks_http: httpx.AsyncClient
+) -> None:
+    """Regression for review R2a-03: a token audienced for two MCP servers must not work on either."""
+    v = make_validator(AUD, jwks_http, exclusive_audience=True)
+    await v.validate(make_token(audience=AUD))
+    await v.validate(make_token(audience=[AUD]))
+    assert (
+        await reason(v, make_token(audience=[AUD, "http://localhost:8102/mcp"])) == "audience_not_exclusive"
+    )

@@ -29,6 +29,27 @@ Every entry below actually happened in this repository, with the evidence named.
 - **What failed:** the verifier did not check the token type. An ID token or refresh token signed by the same key with a matching `aud` would have passed.
 - **Fix:** require `typ == "Bearer"`, the claim Keycloak puts on access tokens. Verified against real Keycloak tokens with `make test-e2e`. Regression test: `test_non_access_token_types_rejected`.
 
+## D-08: zeep's async client silently used a synchronous proxy (integration, Phase 2a)
+- **What failed:** `AsyncClient.create_service()` is inherited from the sync client and returns a sync `ServiceProxy`. Calls returned an un-awaited coroutine, and zeep then crashed with `'coroutine' object has no attribute 'status_code'`. 13 of the 18 adapter tests failed at once.
+- **Fix:** build `AsyncServiceProxy(client, binding, address=…)` explicitly (`src/promoops/integrations/legacy_erp.py`). The adapter integration tests cover it.
+
+## D-09: "Works on my machine": zeep async needed an undeclared extra (packaging, Phase 2a)
+- **What failed:** all tests passed locally, but the orders-mcp container exited at startup with "install zeep with the async extras". zeep's `AsyncTransport` requires `packaging`. The dev environment had it only because pytest depends on it.
+- **Fix:** declare `zeep[async]`. **Lesson:** a production-only dependency set must be exercised. The container build plus `make up --wait` and the E2E suite caught what the unit tests could not.
+
+## D-10: zeep's defaults are unsafe for untrusted XML, and its errors leak payloads (security, Phase 2a)
+- **What failed (found by reading the source before use):** `Settings()` defaults to `forbid_dtd=False` and `forbid_external=False`, and zeep's `TransportError` embeds the raw response body in its message.
+- **Fix:** explicit hardened `Settings`. The adapter never forwards or logs exception text, only stable codes. Test: an ERP response containing an XXE payload maps to `ERP_BAD_RESPONSE`, and the message contains no file content.
+
+## D-11: Timezones missing on Windows (portability, Phase 2a)
+- **What failed:** `ZoneInfo("America/New_York")` raised `ZoneInfoNotFoundError` on Windows, which has no system tz database.
+- **Fix:** depend on `tzdata` in both the application and the simulator.
+
+## D-12: One Keycloak token could unlock two MCP servers (security, found by the independent reviewer, Phase 2a)
+- **What failed:** audience mappers live on scopes. A client requesting `inventory:read orders:read` got a token with **both** audiences, and each server accepted it because "aud contains me" held for both. A token leaked from one server could be replayed against the other.
+- **Fix:** MCP servers require `aud` to be exactly themselves (`exclusive_audience`). Proven with unit, contract and E2E tests against real Keycloak.
+- **Lesson:** "one token per resource" must be enforced by the resource server, not left as a client convention.
+
 ## D-07: A spec said "every invocation is audited", but the architecture made that impossible (design, found by both reviewers)
 - **What failed:** the SDK rejects missing scopes (403) and invalid arguments before the tool body runs, and the audit lived in the tool body.
 - **Fix:** the spec now states exactly what is audited. Durable auditing of rejections is planned for Phase 4. A test asserts the current behaviour, so a change is visible.

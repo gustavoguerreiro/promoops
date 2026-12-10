@@ -9,6 +9,10 @@ import os
 import sys
 
 import httpx
+import httpx2
+from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
+from mcp.types import TextContent
 
 from promoops.clients.inventory_mcp import (
     ClientCredentials,
@@ -18,6 +22,7 @@ from promoops.clients.inventory_mcp import (
 )
 
 MCP_URL = os.environ.get("DEMO_MCP_URL", "http://localhost:8101/mcp")
+ORDERS_MCP_URL = os.environ.get("DEMO_ORDERS_MCP_URL", "http://localhost:8102/mcp")
 TOKEN_URL = os.environ.get(
     "DEMO_TOKEN_URL", "http://localhost:8180/realms/promoops/protocol/openid-connect/token"
 )
@@ -113,7 +118,79 @@ async def run() -> None:
         )
         print(f"HTTP {resp.status_code}; WWW-Authenticate: {resp.headers.get('www-authenticate')}")
 
+    await orders_demo(agent, token)
     print("\nDemo complete. Each call above is recorded in the tool_invocations table.")
+
+
+async def orders_demo(agent: ClientCredentials, inventory_token: str) -> None:
+    """Phase 2a: orders-mcp -> zeep SOAP adapter -> simulated legacy ERP."""
+    # One token per resource server: the orders token carries only orders:read and the orders-mcp audience.
+    orders_creds = ClientCredentials(agent.token_url, agent.client_id, agent.client_secret, "orders:read")
+    _header("8. Obtain a separate token for orders-mcp (scope=orders:read)")
+    token = await fetch_client_credentials_token(orders_creds)
+    print("token acquired (value not printed)")
+
+    async with (
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http,
+        Client(streamable_http_client(ORDERS_MCP_URL, http_client=http)) as client,
+    ):
+        _header("9. orders-mcp tools")
+        print([t.name for t in (await client.list_tools()).tools])
+
+        _header("10. Where is PO-10246? (split PO, one factory order on proof hold)")
+        status = (
+            await client.call_tool("get_order_status", {"purchase_order_number": "PO-10246"})
+        ).structured_content
+        assert status is not None
+        print(
+            f"{status['purchase_order_number']} delayed={status['is_delayed']} "
+            f"as_of={status['as_of_business_date']}"
+        )
+        for fo in status["factory_orders"]:
+            print(
+                f"  {fo['factory_order_number']}: {fo['status_code']} {fo['lifecycle']} "
+                f"ship={fo['expected_ship_date']} reasons={fo['delay_reasons']} days_late={fo['days_late']}"
+            )
+
+        _header("11. Purchase order PO-10245 (money in Decimal, from legacy NUMERIC columns)")
+        po = (
+            await client.call_tool("get_purchase_order", {"purchase_order_number": "PO-10245"})
+        ).structured_content
+        assert po is not None
+        print(f"{po['customer_name']} ({po['customer_number']}) total={po['order_total']} {po['currency']}")
+        for line in po["lines"]:
+            print(
+                f"  {line['erp_item_number']}: {line['quantity_ordered']} x {line['unit_price']} "
+                f"= {line['extended_price']}"
+            )
+
+        _header("12. Which orders are delayed? (deterministic rule over paginated ERP data)")
+        delayed = (await client.call_tool("list_delayed_orders", {"limit": 5})).structured_content
+        assert delayed is not None
+        print(f"scanned={delayed['orders_scanned']} truncated={delayed['truncated']}")
+        for o in delayed["orders"]:
+            print(
+                f"  {o['purchase_order_number']}/{o['factory_order_number']} {o['lifecycle']} "
+                f"{o['days_late']}d late {o['delay_reasons']}"
+            )
+
+        _header("13. ERP failure modes surface as stable codes (simulated)")
+        for po_number, label in (("PO-99905", "HTTP 503 after retries"), ("PO-99904", "XXE in ERP response")):
+            result = await client.call_tool("get_order_status", {"purchase_order_number": po_number})
+            text = " ".join(c.text for c in result.content if isinstance(c, TextContent))
+            print(f"  {label}: {text.split(': ', 1)[-1].split(':')[0]}")
+
+    _header("14. The inventory token cannot be replayed against orders-mcp")
+    async with httpx.AsyncClient() as raw:
+        resp = await raw.post(
+            ORDERS_MCP_URL,
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            headers={
+                "Authorization": f"Bearer {inventory_token}",
+                "Accept": "application/json, text/event-stream",
+            },
+        )
+        print(f"HTTP {resp.status_code} (token audience is inventory-mcp, not orders-mcp)")
 
 
 def main() -> None:

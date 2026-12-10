@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 
 INVENTORY_READ = "inventory:read"
+ORDERS_READ = "orders:read"
 
 
 class InsufficientScopeError(Exception):

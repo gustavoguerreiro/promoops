@@ -16,7 +16,7 @@ from promoops.db.models import ToolInvocation
 
 logger = logging.getLogger(__name__)
 
-Outcome = Literal["success", "tool_error", "forbidden", "internal_error"]
+Outcome = Literal["success", "tool_error", "upstream_error", "forbidden", "internal_error"]
 _MAX_STRING = 128
 
 
