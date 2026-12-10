@@ -5,6 +5,7 @@ Run with ``make demo`` after ``make up && make seed``. Configuration comes from 
 """
 
 import asyncio
+import hashlib
 import os
 import sys
 
@@ -279,7 +280,28 @@ async def catalog_demo(agent: ClientCredentials) -> None:
             f"business days; binding={b['is_binding']}"
         )
 
-        _header("22. Business rules are enforced by code, not by the model")
+        _header("22. Product assets: short-lived, verified download links (object storage)")
+        assets = (
+            await client.call_tool("list_product_assets", {"product_code": "WB-100"})
+        ).structured_content
+        assert assets is not None
+        for a in assets["assets"]:
+            print(
+                f"  {a['asset_type']:<20} {a['filename']:<28} {a['size_bytes']:>5} B "
+                f"sha256={a['sha256'][:12]}..."
+            )
+        spec_id = next(a["asset_id"] for a in assets["assets"] if a["asset_type"] == "SPEC_SHEET")
+        link = (await client.call_tool("get_product_asset_link", {"asset_id": spec_id})).structured_content
+        assert link is not None
+        async with httpx.AsyncClient() as raw:
+            body = (await raw.get(link["url"])).content
+        verified = hashlib.sha256(body).hexdigest() == link["sha256"]
+        print(
+            f"  link expires {link['expires_at']} (URL not printed: bearer capability); "
+            f"checksum verified={verified}"
+        )
+
+        _header("23. Business rules are enforced by code, not by the model")
         for bad, label in (
             ({**args, "quantity": 50}, "below minimum"),
             ({**args, "decoration_method_code": "PD"}, "pad print on a bottle"),

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.applications import Starlette
 
 from promoops.audit import ToolInvocationRecorder
+from promoops.catalog.assets import AssetId, AssetLinkResult, AssetService, ProductAssetsResult
 from promoops.catalog.schemas import (
     Category,
     ColorName,
@@ -49,12 +50,14 @@ COMMON = "INVALID_ARGUMENT, FORBIDDEN, TIMEOUT, INTERNAL_ERROR"
 @dataclass(frozen=True)
 class CatalogToolDeps:
     service: CatalogService
+    assets: AssetService
     recorder: ToolInvocationRecorder
     tool_timeout_seconds: float
 
 
 def register_tools(mcp: MCPServer, deps: CatalogToolDeps) -> None:
     runner = AuditedToolRunner(deps.recorder, timeout_seconds=deps.tool_timeout_seconds)
+    _register_asset_tools(mcp, deps, runner)
 
     @mcp.tool(
         name="search_products",
@@ -153,10 +156,51 @@ def register_tools(mcp: MCPServer, deps: CatalogToolDeps) -> None:
         )
 
 
+def _register_asset_tools(mcp: MCPServer, deps: CatalogToolDeps, runner: AuditedToolRunner) -> None:
+    @mcp.tool(
+        name="list_product_assets",
+        title="List product assets",
+        description=(
+            "Spec sheets, decoration templates and sample artwork available for a product, with IDs, sizes "
+            "and "
+            "SHA-256 checksums. Use get_product_asset_link to obtain a download link. "
+            f"Errors: {COMMON}."
+        ),
+        annotations=READ_ONLY,
+    )
+    async def list_product_assets(product_code: ProductCode) -> ProductAssetsResult:
+        return await runner.run(
+            "list_product_assets",
+            {"product_code": product_code},
+            required_scope=CATALOG_READ,
+            call=lambda: deps.assets.list_product_assets(product_code),
+        )
+
+    @mcp.tool(
+        name="get_product_asset_link",
+        title="Get product asset download link",
+        description=(
+            "Short-lived (max 5 minutes) download link for one asset, verified against its registered size "
+            "before signing. The link is a bearer capability: give it only to the requesting user. "
+            "Errors: ASSET_NOT_FOUND, ASSET_INTEGRITY_ERROR, STORAGE_UNAVAILABLE, STORAGE_ERROR, "
+            f"{COMMON}."
+        ),
+        annotations=READ_ONLY,
+    )
+    async def get_product_asset_link(asset_id: AssetId) -> AssetLinkResult:
+        return await runner.run(
+            "get_product_asset_link",
+            {"asset_id": asset_id},
+            required_scope=CATALOG_READ,
+            call=lambda: deps.assets.get_product_asset_link(asset_id),
+        )
+
+
 def create_catalog_mcp_app(
     settings: Settings,
     *,
     service: CatalogService,
+    assets: AssetService,
     session_factory: async_sessionmaker[AsyncSession],
     token_verifier: McpJwtTokenVerifier,
 ) -> Starlette:
@@ -174,6 +218,7 @@ def create_catalog_mcp_app(
         mcp,
         CatalogToolDeps(
             service=service,
+            assets=assets,
             recorder=ToolInvocationRecorder(session_factory, SERVER_NAME),
             tool_timeout_seconds=settings.catalog_tool_timeout_seconds,
         ),

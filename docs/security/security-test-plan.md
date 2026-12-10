@@ -25,6 +25,9 @@ Each row names the boundary where the property is proven. Status is updated as t
 | No caller text reaches GraphQL documents; server-side alias/token/introspection limits | Catalog adapter + simulator | `test_search_sends_fixed_document_and_variables_only`, `test_hostile_text_stays_a_variable`, `test_server_side_abuse_limits` | P2c |
 | Lax coercion / non-canonical money / multi-line labels in upstream data | Catalog adapter | `test_strict_types_and_uniqueness` | P2c |
 | Multi-audience token replay across MCP servers | All MCP servers | `test_exclusive_audience_rejects_multi_resource_tokens`, per-server contract and E2E tests | P2a |
+| Object store internals unreachable; app identity read-only with exact AccessDenied codes | Compose (E2E) + SeaweedFS (integration) | `test_storage_internals_unreachable_even_from_the_storage_network`, `test_storage_app_identity_is_read_only_in_compose`, `test_application_identity_is_least_privilege` | P2d |
+| Missing / resized / same-size swapped / retyped objects never get a signed link | Asset service | `test_missing_or_swapped_object_is_never_linked`, `test_same_size_swap_or_retyped_object_is_never_linked` | P2d |
+| No object key, bucket, path or URL argument; presign TTL cap; forced download headers; signatures not logged | catalog-mcp + adapter | `test_discovery_has_no_generic_graphql_tool`, `test_presign_caps_ttl_and_forces_download_headers`, `test_presign_signature_never_reaches_debug_logs` | P2d |
 | Unauthorized customer access (BOLA) | API/MCP | — | P4 |
 | Approval bypass, replay, payload tampering, concurrent execution | orders-mcp / API | — | P4 |
 | Malicious S3 object identifiers | catalog-mcp | — | P2 |

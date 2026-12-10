@@ -40,6 +40,10 @@
 - `price_product` is a price breakdown, not a quote: no persistence, expiry or approval yet (Phase 3/4). Freight is priced separately by logistics-mcp.
 - Catalog reads are not cached yet; Redis caching with freshness metadata is planned for Phase 5.
 
+- Object storage: the read-only identity may call `ListMultipartUploads` on the asset bucket (would reveal in-progress upload keys); `ListBuckets` succeeds but returns no names (ADR-0008). Presigned links are bearer capabilities valid for up to 5 minutes once issued.
+- Integrity relies on the S3 ETag being the MD5 of a single-part upload. Multipart or KMS-encrypted uploads would need a stored checksum instead (e.g. S3 `ChecksumSHA256`).
+- Locally, SeaweedFS stands in for S3. Production uses Amazon S3 with IAM (Phase 6). Its unauthenticated internals are reachable only on loopback inside its container.
+
 ## Testing
 - Tests that need PostgreSQL are skipped with an explicit reason if Docker is unavailable.
 - JWKS fetching is replaced by an in-memory transport in the unit, contract and API suites. Real Keycloak JWKS is covered only by `make test-e2e`.

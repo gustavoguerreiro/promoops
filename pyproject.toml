@@ -7,6 +7,7 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
+    "boto3>=1.44,<2",
     "fastapi>=0.166.0",
     "httpx>=0.29.0",
     # Pinned exactly: MCP SDK upgrades follow docs/mcp/compatibility-policy.md.
@@ -78,6 +79,7 @@ ignore = ["S101"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S311", "PT018", "E501"]  # compound asserts and tabular test data read better unwrapped
 "src/promoops/db/seed.py" = ["E501"]  # tabular synthetic data reads better unwrapped
+"scripts/bootstrap/make_sample_assets.py" = ["E501"]  # synthetic document contents
 "integrations/legacy-erp/src/legacy_erp_sim/{app,seed}.py" = ["E501"]
 "integrations/carrier-api/src/carrier_sim/app.py" = ["E501"]  # seeded tabular data
 "integrations/catalog-graphql/src/catalog_sim/data.py" = ["E501"]  # seeded tabular catalog data  # SQL statements read better unwrapped
@@ -89,7 +91,7 @@ files = ["src", "integrations/legacy-erp/src", "integrations/carrier-api/src", "
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*", "lxml.*", "zeep.*"]
+module = ["testcontainers.*", "lxml.*", "zeep.*", "boto3.*", "botocore.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

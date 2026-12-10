@@ -76,6 +76,15 @@ class Settings(BaseSettings):
     catalog_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
     catalog_max_retries: int = Field(default=2, ge=0, le=5)
 
+    # --- Object storage (S3 API; SeaweedFS locally, ADR-0008) ---------------------------------
+    storage_internal_endpoint: str = "http://localhost:8333"  # used for network calls (HEAD)
+    storage_public_endpoint: str = "http://localhost:8333"  # host users reach; URLs are signed for it
+    storage_access_key: str = ""
+    storage_secret_key: SecretStr = SecretStr("")
+    storage_bucket: str = "promoops-assets"
+    storage_region: str = "us-east-1"
+    asset_link_ttl_seconds: int = Field(default=300, ge=30, le=300)
+
     # --- API ------------------------------------------------------------------------------------
     api_audience: str = "promoops-api"
 

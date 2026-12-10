@@ -3,42 +3,36 @@
 Last updated: 2026-12-10.
 
 ## Current phase
-**Phase 2 in progress.**
-- 2a (SOAP ERP + orders-mcp), 2b (REST carrier + logistics-mcp) and 2c (GraphQL catalog + catalog-mcp) are **complete, Locally verified and Independently reviewed**, and committed.
-- Next is **2d** (S3/MinIO product assets). Its spec is written: `specs/features/2d-object-storage-artwork.md`.
+**Phase 2 complete.**
+- 2a (SOAP ERP + orders-mcp), 2b (REST carrier + logistics-mcp), 2c (GraphQL catalog + catalog-mcp) and 2d (object storage + asset links) are each **Locally verified and Independently reviewed**, and committed.
+- **Next: Phase 3**, agent orchestration across the four MCP servers for the primary scenario.
 - Human review is pending for everything.
 
 ## Completed capabilities
-- **MCP servers (12 tools in total):**
+- **MCP servers (14 tools in total):**
   - **inventory-mcp** (1 tool);
   - **orders-mcp** (3 tools, legacy SOAP ERP);
   - **logistics-mcp** (4 tools, carrier REST + business calendar);
-  - **catalog-mcp** (4 tools, GraphQL catalog + deterministic Decimal pricing).
+  - **catalog-mcp** (6 tools: GraphQL catalog, Decimal pricing, product assets with verified short-lived links).
   - All four share the same plumbing: OAuth resource server, exclusive audience, per-tool scopes, audited tool runner.
-- **Adapters:** hardened and consistent across SOAP, REST and GraphQL:
-  - strict response validation;
-  - identity encoding with raw-byte size caps;
-  - scoped retries; `Retry-After` cap;
-  - fixed GraphQL documents;
-  - stable error codes, with upstream failures audited separately.
-- **Simulators:** three runnable external-system test doubles (SOAP ERP with Postgres, REST carrier with rate limiting, Strawberry GraphQL catalog with abuse limits).
-- **Data:** migrations 0001–0003; deterministic seeds.
-- **Stack:** 11-service compose stack; Keycloak realm with four resource scopes; demo steps 1–22.
+- **Integrations:** SQL, SOAP, REST, GraphQL and S3. Each adapter has strict response validation, size caps, scoped retries and stable error codes, with upstream failures audited separately.
+- **Simulated external systems:** SOAP ERP with its own Postgres; REST carrier; Strawberry GraphQL catalog. Object storage is SeaweedFS (ADR-0008).
+- **Data:** migrations 0001–0004; deterministic seeds for the app DB, the ERP and object storage.
+- **Stack:** 12-service compose stack, hardened (non-root, read-only, `cap_drop`, loopback-bound storage internals, isolated storage network); Keycloak realm with four resource scopes; demo steps 1–23.
 
 ## Latest verified results (2026-12-10, Windows 11, Docker Desktop, Python 3.13.0)
 | Check | Result |
 |---|---|
-| `make lint` / `make typecheck` | clean / clean (68 files) |
-| `make test` | **424 passed**, 15 deselected (E2E), coverage 85% |
-| `make up && make seed` | 11 services healthy |
-| `make test-e2e` | **15 passed** (real Keycloak tokens) |
-| `make demo` | complete (inventory, orders, logistics, catalog) |
+| `make lint` / `make typecheck` | clean / clean (73 files) |
+| `make test` | **461 passed**, 21 deselected (E2E), coverage 85% |
+| `make clean && make up && make seed` | fresh install: 12 services healthy |
+| `make test-e2e` | **21 passed** (real Keycloak tokens, real containers) |
+| `make demo` | complete (inventory, orders, logistics, catalog, assets) |
 
 ## In progress
-2d: implementation not started; the spec is ready.
+Nothing. Phase 3 has not started.
 
 ## Remaining tasks (next phases)
-- Phase 2: 2d MinIO/S3 product assets (presigned links).
 - Phase 3: agent orchestration (Anthropic + scripted provider), budgets, usage and cost tracking, quote engine.
 - Phase 4: browser SSO, token exchange, PO drafts, approvals, idempotent execution, reconciliation, `audit_events`, least-privilege DB roles.
 - Phases 5–7: see `specs/PRD.md` §6 and README roadmap.
@@ -56,6 +50,9 @@ Last updated: 2026-12-10.
 ADR-0001 (single distribution), ADR-0004 (scope-bound audience instead of RFC 8707), stale-data allocation policy (avoid vs. only flag warehouses with stale data), audit fail-open for reads, repository license.
 
 ## Next recommended action
-1. Implement 2d following its spec: MinIO in compose, `product_assets` table (migration 0004), least-privilege S3 policy, presigned links via catalog-mcp, tests, review.
-2. Then Phase 3: agent orchestration chaining the 4 MCP servers for the primary scenario.
-3. Gustavo reviews the security-sensitive files of Phases 1–2c and confirms the pending decisions.
+1. Phase 3: write `specs/features/3-agent-orchestration.md` before any code:
+   - provider abstraction (Anthropic + deterministic scripted provider, ADR-0006);
+   - MCP client orchestration with per-resource tokens;
+   - budgets, usage and cost tracking;
+   - the primary-scenario quotation that combines the inventory allocation, the price breakdown and per-origin freight.
+2. Gustavo reviews the security-sensitive files of Phases 1–2 and confirms the pending decisions (including ADR-0008).

@@ -45,6 +45,15 @@ Every entry below actually happened in this repository, with the evidence named.
 - **What failed:** `ZoneInfo("America/New_York")` raised `ZoneInfoNotFoundError` on Windows, which has no system tz database.
 - **Fix:** depend on `tzdata` in both the application and the simulator.
 
+## D-17: The S3 identities could be bypassed through the store's own filer (security, found by the independent reviewer, Phase 2d)
+- **What failed:** least privilege was enforced at the S3 gateway, and the tests proved it there. But `weed server` also starts a master, volume server and filer that accept unauthenticated HTTP. They listened on the compose network, so the catalog simulator container could read and overwrite assets directly.
+- **Fix:** bind the internals to loopback and expose only the S3 gateway; isolate the store on its own network. The E2E suite now probes 8888, 9333 and 8080 from the one application container that shares the network, with a positive control on 8333.
+- **Lesson:** a permission model is only as strong as the *other* listeners of the same process. Test the network surface, not just the API you configured.
+
+## D-18: Hardening that broke startup, and the better fix (Phase 2d)
+- **What failed:** adding `cap_drop: ALL` to a container running as root made it unable to write its uid-1000 data directory (root without `DAC_OVERRIDE` is just another user).
+- **Fix:** run as the owning user (`user: 1000:1000`) instead of restoring capabilities. This is non-root, all capabilities dropped and read-only, and the fresh-install check caught it before commit.
+
 ## D-15: Claiming a review before it existed (process, found by the independent reviewer, Phase 2c)
 - **What failed:** to save time, the docs were updated in parallel with the 2c review. The README and the traceability matrix said "independently reviewed" while the reviewer was still running, which is exactly what the project's honesty rules forbid. The reviewer caught it as R2c-03.
 - **Fix:** status claims are written only *after* the evidence file exists. The 2c review record, fixes and verification now back the claim.

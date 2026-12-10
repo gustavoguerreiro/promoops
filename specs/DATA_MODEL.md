@@ -132,6 +132,18 @@ Append-only by convention. It is not tamper-proof: an ordinary table can be modi
 | correlation_id | varchar(64) | |
 | arguments | jsonb | Sanitized: only schema-declared fields, strings truncated |
 
+### `product_assets` (migration 0004, spec 2d)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid | PK; uuid5 of the object key (deterministic seed) |
+| product_code | varchar(32) | indexed |
+| asset_type | varchar(32) | `CHECK IN ('SPEC_SHEET','DECORATION_TEMPLATE','SAMPLE_ARTWORK')` |
+| object_key | varchar(512) | UNIQUE; `CHECK` shape `products/<CODE>/<type>/<file>`; server-generated, never from callers |
+| filename, content_type | varchar | Used for forced download headers |
+| size_bytes | bigint | `> 0`; compared with a HEAD before any link is signed |
+| sha256 | char(64) hex | returned so clients can verify downloads |
+| created_at | timestamptz | |
+
 ## Planned entities by phase
 
 | Phase | Entities |

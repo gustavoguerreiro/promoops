@@ -62,6 +62,7 @@ Authenticated employee (any role); compromised or malicious employee; external a
 | X2 | Caller-controlled URL, path or query language reaching an upstream | Fixed endpoints from config; pattern-validated IDs re-checked in adapters; fixed GraphQL documents with variables only | Implemented |
 | X3 | Upstream credentials leaking (logs, errors, proxies) | `SecretStr`; zeep loggers pinned; redaction of XML and header-style secrets; `trust_env=False`; opaque error messages | Implemented |
 | X4 | Upstream outage cascading (blocked event loop, retry storms, misleading codes) | Bounded retries with jitter; `Retry-After` cap; per-attempt timeouts; budgets validated against tool deadlines; readiness independent of upstreams | Implemented |
+| X6 | Storage back doors: unauthenticated store components, same-size object swaps, signed URLs in logs | Internals bound to loopback and isolated network; ETag/MD5 + size + type checked before signing; botocore logging silenced; links ≤ 300 s with forced download headers | Implemented (2d) |
 | X5 | Injection text inside upstream business data (ERP notes, carrier events, catalog descriptions) | Returned only as data in fields labelled untrusted; constrained charsets where text is not free-form; no tool can act on it | Data path implemented; agent behaviour in Phase 3 |
 
 ## Residual risks (accepted for now)

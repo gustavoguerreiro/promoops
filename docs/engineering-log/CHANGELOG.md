@@ -1,5 +1,23 @@
 # Engineering Changelog
 
+## 2026-12-10: Phase 2d (object storage + product assets)
+- **Spec:** `specs/features/2d-object-storage-artwork.md`.
+- **ADR-0008:** SeaweedFS replaces MinIO, whose community images are no longer published; verified by a spike.
+- **Implemented:**
+  - deterministic synthetic assets and a shared registry;
+  - migration 0004 (`product_assets` with size, SHA-256 and ETag/MD5);
+  - boto3 adapter (HEAD off the event loop, presigning for the public host, TTL cap, forced download headers, no env proxies);
+  - asset service with an integrity check before signing;
+  - catalog-mcp `list_product_assets` and `get_product_asset_link`;
+  - compose object storage (loopback-bound internals, isolated network, non-root, read-only) and a storage-seed job;
+  - demo step 22.
+- **Defects found and fixed:** D-17, D-18, plus 11 review findings (`docs/reviews/phase-2d-review.md`).
+- **Verification:**
+  - `make test`: 461 passed.
+  - Fresh `make clean && make up && make seed`.
+  - `make test-e2e`: 21 passed.
+  - `make demo`: complete.
+
 ## 2026-12-10: Phase 2c (GraphQL catalog + catalog-mcp)
 - **Spec:** `specs/features/2c-graphql-catalog.md`.
 - **Implemented:**

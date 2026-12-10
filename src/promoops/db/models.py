@@ -103,6 +103,33 @@ class InventoryLevel(Base):
     warehouse: Mapped[Warehouse] = relationship()
 
 
+class ProductAsset(Base):
+    """File metadata for objects in the asset bucket. The key is server-generated (asset_registry)."""
+
+    __tablename__ = "product_assets"
+    __table_args__ = (
+        CheckConstraint(
+            "asset_type IN ('SPEC_SHEET', 'DECORATION_TEMPLATE', 'SAMPLE_ARTWORK')",
+            name="asset_type_valid",
+        ),
+        CheckConstraint("size_bytes > 0", name="size_positive"),
+        CheckConstraint("sha256 ~ '^[0-9a-f]{64}$'", name="sha256_format"),
+        CheckConstraint("etag_md5 ~ '^[0-9a-f]{32}$'", name="etag_md5_format"),
+        CheckConstraint("object_key ~ '^products/[A-Z0-9-]+/[a-z_]+/[a-z0-9._-]+$'", name="key_format"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    product_code: Mapped[str] = mapped_column(String(32), index=True)
+    asset_type: Mapped[str] = mapped_column(String(32))
+    object_key: Mapped[str] = mapped_column(String(512), unique=True)
+    filename: Mapped[str] = mapped_column(String(128))
+    content_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    sha256: Mapped[str] = mapped_column(String(64))
+    etag_md5: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ToolInvocation(Base):
     __tablename__ = "tool_invocations"
     __table_args__ = (

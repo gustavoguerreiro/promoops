@@ -24,6 +24,7 @@ up:
 seed:
 	$(COMPOSE) run --rm migrate python -m promoops.db.seed
 	$(COMPOSE) run --rm legacy-erp python -m legacy_erp_sim seed
+	$(COMPOSE) run --rm storage-seed
 
 demo:
 	uv run --env-file .env python -m promoops.demo

@@ -14,6 +14,7 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from promoops.catalog.assets import AssetService
 from promoops.catalog.service import CatalogService
 from promoops.db.models import ToolInvocation
 from promoops.integrations.catalog import CatalogClient
@@ -26,6 +27,7 @@ from tests.conftest import (
     TokenFactory,
     free_port,
     make_settings,
+    make_storage,
     make_validator,
     serve_app,
 )
@@ -34,7 +36,7 @@ pytestmark = pytest.mark.docker
 
 
 async def _app(database_url: str, session_factory: async_sessionmaker[AsyncSession], jwks: dict[str, Any],
-               graphql_url: str, port: int) -> tuple[Any, CatalogClient, httpx.AsyncClient, str]:  # fmt: skip
+               graphql_url: str, port: int, storage_url: str) -> tuple[Any, CatalogClient, httpx.AsyncClient, str]:  # fmt: skip
     resource = f"http://127.0.0.1:{port}/mcp"
     settings = make_settings(database_url, catalog_mcp_resource=resource, catalog_mcp_allowed_hosts=["127.0.0.1:*"],
                              catalog_mcp_allowed_origins=["http://127.0.0.1:*"])  # fmt: skip
@@ -45,16 +47,19 @@ async def _app(database_url: str, session_factory: async_sessionmaker[AsyncSessi
     client = CatalogClient(endpoint_url=graphql_url, api_key=SecretStr(CATALOG_TEST_KEY), timeout_seconds=0.5,
                            retry=RetryPolicy(max_retries=0), sleep=no_sleep)  # fmt: skip
     jwks_http = httpx.AsyncClient(transport=httpx.MockTransport(JwksServer(jwks).handler))
-    app = create_catalog_mcp_app(settings, service=CatalogService(client), session_factory=session_factory,
+    assets = AssetService(session_factory, make_storage(storage_url))
+    app = create_catalog_mcp_app(settings, service=CatalogService(client), assets=assets, session_factory=session_factory,
                                  token_verifier=McpJwtTokenVerifier(make_validator(resource, jwks_http, exclusive_audience=True)))  # fmt: skip
     return app, client, jwks_http, resource
 
 
 @pytest.fixture(scope="module")
 async def catalog_mcp(database_url: str, session_factory: async_sessionmaker[AsyncSession], jwks: dict[str, Any],
-                      catalog_url: str) -> AsyncIterator[str]:  # fmt: skip
+                      catalog_url: str, storage_endpoint: str) -> AsyncIterator[str]:  # fmt: skip
     port = free_port()
-    app, client, jwks_http, resource = await _app(database_url, session_factory, jwks, catalog_url, port)
+    app, client, jwks_http, resource = await _app(
+        database_url, session_factory, jwks, catalog_url, port, storage_endpoint
+    )
     async with serve_app(app, port):
         yield resource
     await client.aclose()
@@ -88,10 +93,17 @@ async def test_discovery_has_no_generic_graphql_tool(catalog_mcp: str, token: st
         tools = {t.name: t for t in (await client.list_tools()).tools}
     assert sorted(tools) == [
         "get_decoration_options",
+        "get_product_asset_link",
         "get_product_details",
+        "list_product_assets",
         "price_product",
         "search_products",
     ]
+    # No tool accepts an object key, bucket, path or URL.
+    for tool in tools.values():
+        assert not {"key", "object_key", "bucket", "path", "url"} & set(
+            tool.input_schema.get("properties", {})
+        )
     for tool in tools.values():
         assert not {"query", "document", "graphql"} & set(tool.input_schema.get("properties", {}))
 
@@ -165,10 +177,11 @@ async def test_catalog_down_is_upstream_error_and_server_stays_ready(
     session_factory: async_sessionmaker[AsyncSession],
     jwks: dict[str, Any],
     make_token: TokenFactory,
+    storage_endpoint: str,
 ) -> None:
     port = free_port()
     app, client, jwks_http, resource = await _app(database_url, session_factory, jwks,
-                                                 f"http://127.0.0.1:{free_port()}/graphql", port)  # fmt: skip
+                                                 f"http://127.0.0.1:{free_port()}/graphql", port, storage_endpoint)  # fmt: skip
     subject = f"user-{uuid.uuid4().hex[:8]}"
     async with serve_app(app, port) as base:
         async with httpx.AsyncClient() as http:
@@ -228,3 +241,78 @@ async def test_domain_errors_are_audited_as_tool_errors(
     async with session_factory() as s:
         row = (await s.execute(select(ToolInvocation).where(ToolInvocation.subject == subject))).scalar_one()
     assert (row.outcome, row.error_code) == ("tool_error", "QUANTITY_BELOW_MINIMUM")
+
+
+async def test_assets_list_and_verified_download_link(catalog_mcp: str, token: str) -> None:
+    import hashlib
+
+    listed = (
+        await call(catalog_mcp, token, "list_product_assets", {"product_code": "WB-100"})
+    ).structured_content
+    assert len(listed["assets"]) == 3 and all("object_key" not in a for a in listed["assets"])
+    spec = next(a for a in listed["assets"] if a["asset_type"] == "SPEC_SHEET")
+    link = (
+        await call(catalog_mcp, token, "get_product_asset_link", {"asset_id": spec["asset_id"]})
+    ).structured_content
+    async with httpx.AsyncClient() as http:
+        downloaded = await http.get(link["url"])
+    assert downloaded.status_code == 200 and hashlib.sha256(downloaded.content).hexdigest() == link["sha256"]
+
+
+@pytest.mark.parametrize(
+    ("asset_id", "expect"),
+    [
+        ("00000000-0000-4000-8000-000000000000", "ASSET_NOT_FOUND:"),
+        ("../../etc/passwd", "validation error"),
+        ("products/WB-100/spec_sheet/wb-100-spec-sheet.pdf", "validation error"),
+        ("6F1E5D2A-9C0B-4D8E-8A51-3B7C0E2F4A19", "validation error"),  # upper case is not the canonical form
+    ],
+)
+async def test_asset_ids_cannot_address_arbitrary_objects(
+    catalog_mcp: str, token: str, asset_id: str, expect: str
+) -> None:
+    result = await call(catalog_mcp, token, "get_product_asset_link", {"asset_id": asset_id})
+    assert result.is_error and expect in text_of(result)
+
+
+@pytest.mark.parametrize(
+    ("make_row", "expected"),
+    [
+        (lambda: None, ("tool_error", "ASSET_NOT_FOUND")),  # unknown id: the caller's problem
+        (lambda: "missing-object", ("upstream_error", "ASSET_INTEGRITY_ERROR")),  # registered but not stored
+    ],
+)
+async def test_asset_audit_outcomes(
+    catalog_mcp: str,
+    make_token: TokenFactory,
+    session_factory: async_sessionmaker[AsyncSession],
+    make_row,
+    expected,
+) -> None:  # type: ignore[no-untyped-def]
+    """Regression for R2d-06: caller errors vs storage failures are classified differently in the audit trail."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import delete
+
+    from promoops.db.models import ProductAsset
+
+    asset_id = uuid.uuid4()
+    if make_row() is not None:
+        async with session_factory() as s, s.begin():
+            s.add(ProductAsset(id=asset_id, product_code="TEST-3", asset_type="SPEC_SHEET",
+                               object_key="products/TEST-3/spec_sheet/missing.pdf", filename="missing.pdf",
+                               content_type="application/pdf", size_bytes=1, sha256="0" * 64, etag_md5="0" * 32,
+                               created_at=datetime.now(UTC)))  # fmt: skip
+    subject = f"user-{uuid.uuid4().hex[:8]}"
+    try:
+        await call(catalog_mcp, make_token(audience=catalog_mcp, scope="catalog:read", subject=subject),
+                   "get_product_asset_link", {"asset_id": str(asset_id)})  # fmt: skip
+        async with session_factory() as s:
+            row = (
+                await s.execute(select(ToolInvocation).where(ToolInvocation.subject == subject))
+            ).scalar_one()
+        assert (row.outcome, row.error_code) == expected
+        assert set(row.arguments) == {"asset_id"}  # the audit row never stores a URL
+    finally:
+        async with session_factory() as s, s.begin():
+            await s.execute(delete(ProductAsset).where(ProductAsset.product_code == "TEST-3"))

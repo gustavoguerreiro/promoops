@@ -17,6 +17,8 @@
 | carrier-sim | promoops-carrier-sim image (`integrations/carrier-api/Dockerfile`) | 8202 | Simulated carrier REST API (OpenAPI at `/openapi.json`) |
 | catalog-mcp | promoops image | 8104 | MCP server; calls the catalog with its own API key |
 | catalog-sim | promoops-catalog-sim image (`integrations/catalog-graphql/Dockerfile`) | 8203 | Simulated GraphQL catalog (introspection off; depth, alias and token limits) |
+| object-storage | chrislusf/seaweedfs:4.57 | 8333 | S3 API for product assets (ADR-0008); identities rendered from generated secrets at start; app identity is read-only |
+| storage-seed (profile `tools`) | promoops image | — | One-shot upload of synthetic assets with the admin identity (`make seed`) |
 | api | promoops image | 8000 | FastAPI |
 
 There is one application image (`Dockerfile`) with one entrypoint per service. That is justified because all services share the `promoops` package. Separate images per service can be introduced when the dependency footprints diverge (e.g. the SOAP simulator) — see ADR-0001.

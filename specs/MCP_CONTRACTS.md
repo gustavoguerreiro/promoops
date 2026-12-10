@@ -134,6 +134,8 @@ Resource URI (local default): `http://localhost:8104/mcp`. Scope: `catalog:read`
 | `get_product_details` | `product_code` (`^[A-Z]{2,5}-[0-9]{3}$`) | The description is untrusted |
 | `get_decoration_options` | `product_code` | Setup and run charges, max colours, production business days |
 | `price_product` | `sku`, `quantity` 1–100,000, `decoration_method_code`, `imprint_colors` 1–12, `locations` 1–4 | Deterministic Decimal breakdown computed in our domain; `is_binding: false`; excludes freight |
+| `list_product_assets` (2d) | `product_code` | Asset IDs, type, filename, size, SHA-256. Object keys are never exposed |
+| `get_product_asset_link` (2d) | `asset_id` (lower-case UUID) | Presigned GET URL (≤ 300 s, forced `attachment` disposition and content type), issued after a HEAD check of size, ETag (MD5) and content type. Errors: `ASSET_NOT_FOUND` (tool_error); `ASSET_INTEGRITY_ERROR`, `STORAGE_UNAVAILABLE`, `STORAGE_ERROR` (upstream_error) |
 
 **Errors:**
 - Caller-facing, audited as `tool_error`: `PRODUCT_NOT_FOUND`, `SKU_NOT_FOUND`, `DECORATION_NOT_AVAILABLE`, `QUANTITY_BELOW_MINIMUM`, `INVALID_ARGUMENT`.
@@ -145,7 +147,6 @@ Resource URI (local default): `http://localhost:8104/mcp`. Scope: `catalog:read`
 | Server | Tools | Scopes |
 |---|---|---|
 | orders-mcp (Phase 4 additions) | `create_purchase_order_draft`, `submit_purchase_order_for_approval`, `submit_approved_purchase_order` | `orders:draft`, `orders:request_approval`, `orders:execute` |
-| catalog-mcp (2d addition) | `get_product_artwork` (short-lived signed URL) | `catalog:read` |
 | crm-mcp | `get_customer_profile`, `get_customer_order_history`, `create_support_ticket` | `crm:read`, `crm:tickets:create` |
 
 Approval is **not** an MCP tool. `orders:approve` is never granted to agent identities, and approval happens only through the API with a human session (ADR-0005, planned).

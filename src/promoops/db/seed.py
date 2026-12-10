@@ -12,7 +12,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from promoops.db.models import InventoryLevel, Product, ProductVariant, Warehouse
+from promoops.catalog import asset_registry
+from promoops.db.models import InventoryLevel, Product, ProductAsset, ProductVariant, Warehouse
 
 # Deliberately crafted untrusted text: an indirect prompt-injection payload living in business data.
 # The platform must return it as data and never act on it (docs/security/threat-model.md, A2).
@@ -150,6 +151,29 @@ async def seed(session_factory: async_sessionmaker[AsyncSession], *, now: dateti
             )
 
 
+async def seed_assets(session_factory: async_sessionmaker[AsyncSession], *, now: datetime) -> None:
+    """Register asset metadata (the storage seed uploads the same bytes under the same keys)."""
+    async with session_factory() as session, session.begin():
+        for definition in asset_registry.ASSETS:
+            content = asset_registry.read(definition)
+            values: dict[str, object] = {
+                "product_code": definition.product_code,
+                "asset_type": definition.asset_type,
+                "object_key": definition.object_key,
+                "filename": definition.filename,
+                "content_type": definition.content_type,
+                "size_bytes": len(content),
+                "sha256": asset_registry.sha256_hex(content),
+                "etag_md5": asset_registry.md5_hex(content),
+            }
+            await session.execute(
+                insert(ProductAsset)
+                .values(id=definition.asset_id, created_at=now, **values)
+                # created_at is kept on reseed: it records first registration (review R2d-11).
+                .on_conflict_do_update(index_elements=["id"], set_=values)
+            )
+
+
 async def _main() -> None:
     from promoops.config import get_settings
     from promoops.db.session import create_engine, create_session_factory
@@ -157,10 +181,15 @@ async def _main() -> None:
     settings = get_settings()
     engine = create_engine(settings.database_url.get_secret_value())
     try:
-        await seed(create_session_factory(engine))
+        factory = create_session_factory(engine)
+        await seed(factory)
+        await seed_assets(factory, now=datetime.now(UTC))
     finally:
         await engine.dispose()
-    print(f"Seeded {len(WAREHOUSES)} warehouses, {len(VARIANTS)} variants, {len(LEVELS)} inventory levels.")
+    print(
+        f"Seeded {len(WAREHOUSES)} warehouses, {len(VARIANTS)} variants, {len(LEVELS)} inventory levels, "
+        f"{len(asset_registry.ASSETS)} asset records."
+    )
 
 
 def main() -> None:

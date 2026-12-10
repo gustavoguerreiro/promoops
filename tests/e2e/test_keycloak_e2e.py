@@ -269,3 +269,82 @@ async def test_catalog_rejects_other_resource_tokens() -> None:
     for scope in ("orders:read", "logistics:read"):
         token = await fetch_client_credentials_token(_agent(scope))
         assert (await _tools_list(CATALOG_URL, token)).status_code == 401
+
+
+async def test_asset_link_via_catalog_mcp_downloads_verified_bytes() -> None:
+    import hashlib
+
+    import httpx2
+    from mcp import Client
+    from mcp.client.streamable_http import streamable_http_client
+
+    token = await fetch_client_credentials_token(_agent("catalog:read"))
+    async with (
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http,
+        Client(streamable_http_client(CATALOG_URL, http_client=http)) as client,
+    ):
+        listed = (
+            await client.call_tool("list_product_assets", {"product_code": "TUM-500"})
+        ).structured_content
+        assert listed is not None
+        link = await client.call_tool("get_product_asset_link", {"asset_id": listed["assets"][0]["asset_id"]})
+    assert link.structured_content is not None
+    async with httpx.AsyncClient() as raw:
+        resp = await raw.get(link.structured_content["url"])
+    assert resp.status_code == 200 and resp.headers["content-disposition"].startswith("attachment")
+    assert hashlib.sha256(resp.content).hexdigest() == link.structured_content["sha256"]
+
+
+def test_storage_app_identity_is_read_only_in_compose() -> None:
+    """AC2d-03 against the real compose configuration, using the generated app credentials."""
+    import boto3
+    from botocore.client import Config
+    from botocore.exceptions import ClientError
+
+    s3 = boto3.client(
+        "s3", endpoint_url="http://localhost:8333", region_name="us-east-1",
+        aws_access_key_id=_secret("STORAGE_APP_ACCESS_KEY"), aws_secret_access_key=_secret("STORAGE_APP_SECRET_KEY"),
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+    )  # fmt: skip
+    # Positive control first: valid credentials and an existing object, otherwise denials prove nothing.
+    assert s3.head_object(Bucket="promoops-assets", Key="products/WB-100/spec_sheet/wb-100-spec-sheet.pdf")
+    for operation in (
+        lambda: s3.list_objects_v2(Bucket="promoops-assets"),
+        lambda: s3.put_object(Bucket="promoops-assets", Key="products/X-1/spec_sheet/evil.pdf", Body=b"x"),
+        lambda: s3.delete_object(
+            Bucket="promoops-assets", Key="products/WB-100/spec_sheet/wb-100-spec-sheet.pdf"
+        ),
+    ):
+        with pytest.raises(ClientError) as exc_info:
+            operation()
+        assert exc_info.value.response["Error"]["Code"] == "AccessDenied"  # not merely "some error" (R2d-05)
+
+
+@pytest.mark.parametrize("port", [8888, 9333, 8080])
+def test_storage_internals_unreachable_even_from_the_storage_network(port: int) -> None:
+    """Regression for R2d-01: filer/master/volume accept unauthenticated requests, so they must not listen on
+    the network. Probed from catalog-mcp, the one application service that shares the storage network."""
+    import subprocess
+
+    probe = (
+        "import socket,sys\n"
+        "s=socket.socket(); s.settimeout(2)\n"
+        f"sys.exit(0 if s.connect_ex(('object-storage', {port})) != 0 else 1)"
+    )
+    result = subprocess.run(  # noqa: S603
+        ["docker", "compose", "exec", "-T", "catalog-mcp", "python", "-c", probe],  # noqa: S607
+        capture_output=True, timeout=60, check=False,
+    )  # fmt: skip
+    assert result.returncode == 0, f"port {port} reachable: {result.stdout!r} {result.stderr!r}"
+
+
+def test_s3_gateway_reachable_from_the_storage_network() -> None:
+    """Positive control for the test above: the same probe does reach the S3 port."""
+    import subprocess
+
+    probe = "import socket,sys\ns=socket.socket(); s.settimeout(2)\nsys.exit(s.connect_ex(('object-storage', 8333)))"
+    result = subprocess.run(  # noqa: S603
+        ["docker", "compose", "exec", "-T", "catalog-mcp", "python", "-c", probe],  # noqa: S607
+        capture_output=True, timeout=60, check=False,
+    )  # fmt: skip
+    assert result.returncode == 0

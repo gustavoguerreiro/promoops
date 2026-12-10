@@ -199,10 +199,13 @@ async def engine(database_url: str) -> AsyncIterator[AsyncEngine]:
 
 @pytest.fixture(scope="session")
 async def session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
-    from promoops.db.seed import seed
+    from datetime import UTC, datetime
+
+    from promoops.db.seed import seed, seed_assets
 
     factory = create_session_factory(engine)
     await seed(factory)
+    await seed_assets(factory, now=datetime.now(UTC))
     return factory
 
 
@@ -326,3 +329,51 @@ async def catalog_url() -> AsyncIterator[str]:
 
     async with serve_app(create_catalog_app(CatalogSimConfig(api_key=CATALOG_TEST_KEY)), free_port()) as base:
         yield f"{base}/graphql"
+
+
+# ------------------------------------------------------------------- object storage (SeaweedFS, ADR-0008)
+
+STORAGE_ADMIN = ("admin-test-ak", "admin-test-sk")
+STORAGE_APP = ("app-test-ak", "app-test-sk")
+SEAWEEDFS_IMAGE = "chrislusf/seaweedfs:4.57"
+
+
+IDENTITY_TEMPLATE = REPO_ROOT / "infrastructure" / "object-storage" / "s3-identities.json.tmpl"
+# The same flags compose uses: only the S3 gateway listens beyond loopback (review R2d-01).
+SEAWEEDFS_ARGS = "-dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -s3 -s3.port=8333 -s3.ip.bind=0.0.0.0 -s3.config=/tmp/s3.json"
+
+
+def seaweedfs_identities(admin: tuple[str, str], app: tuple[str, str]) -> str:
+    """Render the *same* template compose uses, so tests exercise the real identity configuration (R2d-05)."""
+    return IDENTITY_TEMPLATE.read_text(encoding="utf-8").strip() % (admin[0], admin[1], app[0], app[1])
+
+
+@pytest.fixture(scope="session")
+def storage_endpoint(database_url: str) -> Iterator[str]:
+    """Real SeaweedFS S3 gateway with the same identity model as compose, seeded via the admin identity."""
+    from testcontainers.core.container import DockerContainer
+
+    from promoops.ops.storage_seed import seed as seed_storage
+
+    config = seaweedfs_identities(STORAGE_ADMIN, STORAGE_APP)
+    script = f"printf '%s' '{config}' > /tmp/s3.json && exec weed server {SEAWEEDFS_ARGS}"
+    container = (
+        DockerContainer(SEAWEEDFS_IMAGE)
+        .with_kwargs(entrypoint=["/bin/sh", "-c"])
+        .with_command([script])
+        .with_exposed_ports(8333)
+    )
+    with container:
+        endpoint = f"http://{container.get_container_host_ip()}:{container.get_exposed_port(8333)}"
+        seed_storage(endpoint, *STORAGE_ADMIN, retries=60)
+        yield endpoint
+
+
+def make_storage(endpoint: str, credentials: tuple[str, str] = STORAGE_APP) -> Any:
+    from pydantic import SecretStr
+
+    from promoops.catalog.asset_registry import BUCKET
+    from promoops.integrations.object_storage import ObjectStorage
+
+    return ObjectStorage(internal_endpoint=endpoint, public_endpoint=endpoint, access_key=credentials[0],
+                         secret_key=SecretStr(credentials[1]), bucket=BUCKET)  # fmt: skip
