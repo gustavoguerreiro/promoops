@@ -5,6 +5,7 @@ from collections.abc import Iterable
 INVENTORY_READ = "inventory:read"
 ORDERS_READ = "orders:read"
 LOGISTICS_READ = "logistics:read"
+CATALOG_READ = "catalog:read"
 
 
 class InsufficientScopeError(Exception):

@@ -91,6 +91,28 @@
           }
         }
       ]
+    },
+    {
+      "name": "catalog:read",
+      "description": "Product search, details, decoration options and price breakdowns. Binds the token audience to catalog-mcp (ADR-0004).",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "catalog-mcp-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "${PROMOOPS_CATALOG_MCP_RESOURCE:http://localhost:8104/mcp}",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "defaultDefaultClientScopes": [
@@ -101,7 +123,7 @@
     {
       "clientId": "promoops-demo-agent",
       "name": "Demo agent (machine identity)",
-      "description": "Confidential client used by `make demo` and the E2E tests. May request inventory:read, orders:read, logistics:read; MCP servers accept only single-audience tokens, so request one scope per token.",
+      "description": "Confidential client used by `make demo` and the E2E tests. May request inventory:read, orders:read, logistics:read, catalog:read; MCP servers accept only single-audience tokens, so request one scope per token.",
       "enabled": true,
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
@@ -118,7 +140,8 @@
       "optionalClientScopes": [
         "inventory:read",
         "orders:read",
-        "logistics:read"
+        "logistics:read",
+        "catalog:read"
       ]
     },
     {

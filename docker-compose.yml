@@ -9,6 +9,7 @@ x-promoops-env: &promoops-env
   PROMOOPS_INVENTORY_MCP_RESOURCE: http://localhost:8101/mcp
   PROMOOPS_ORDERS_MCP_RESOURCE: http://localhost:8102/mcp
   PROMOOPS_LOGISTICS_MCP_RESOURCE: http://localhost:8103/mcp
+  PROMOOPS_CATALOG_MCP_RESOURCE: http://localhost:8104/mcp
   PROMOOPS_LOG_LEVEL: INFO
 
 services:
@@ -41,6 +42,7 @@ services:
       PROMOOPS_INVENTORY_MCP_RESOURCE: http://localhost:8101/mcp
       PROMOOPS_ORDERS_MCP_RESOURCE: http://localhost:8102/mcp
       PROMOOPS_LOGISTICS_MCP_RESOURCE: http://localhost:8103/mcp
+      PROMOOPS_CATALOG_MCP_RESOURCE: http://localhost:8104/mcp
     ports: ["127.0.0.1:8180:8080"]
     volumes:
       - ./infrastructure/keycloak/promoops-realm.json:/opt/keycloak/data/import/promoops-realm.json:ro
@@ -125,6 +127,38 @@ services:
       migrate: { condition: service_completed_successfully }
       keycloak: { condition: service_healthy }
       carrier-sim: { condition: service_healthy }
+
+  catalog-mcp:
+    image: promoops:local
+    command: ["python", "-m", "promoops.mcp_servers.catalog"]
+    environment:
+      <<: *promoops-env
+      PROMOOPS_PORT: "8104"
+      PROMOOPS_CATALOG_MCP_ALLOWED_HOSTS: '["localhost:8104","127.0.0.1:8104"]'
+      PROMOOPS_CATALOG_MCP_ALLOWED_ORIGINS: '["http://localhost:8104","http://127.0.0.1:8104"]'
+      PROMOOPS_CATALOG_GRAPHQL_URL: http://catalog-sim:8203/graphql
+      PROMOOPS_CATALOG_API_KEY: ${CATALOG_API_KEY:?run make bootstrap}
+    ports: ["127.0.0.1:8104:8104"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      keycloak: { condition: service_healthy }
+      catalog-sim: { condition: service_healthy }
+
+  # ---- Simulated external system: product catalog (GraphQL) ---------------------------------------
+  catalog-sim:
+    build:
+      context: .
+      dockerfile: integrations/catalog-graphql/Dockerfile
+    image: promoops-catalog-sim:local
+    environment:
+      CATALOG_SIM_API_KEY: ${CATALOG_API_KEY:?run make bootstrap}
+    ports: ["127.0.0.1:8203:8203"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   # ---- Simulated external system: parcel carrier (REST) -------------------------------------------
   carrier-sim:

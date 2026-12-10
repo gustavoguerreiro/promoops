@@ -8,6 +8,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY integrations/legacy-erp/pyproject.toml integrations/legacy-erp/pyproject.toml
 COPY integrations/carrier-api/pyproject.toml integrations/carrier-api/pyproject.toml
+COPY integrations/catalog-graphql/pyproject.toml integrations/catalog-graphql/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --package promoops-carrier-sim --no-install-workspace
 COPY integrations/carrier-api/src integrations/carrier-api/src

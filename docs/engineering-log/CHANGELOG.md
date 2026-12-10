@@ -1,5 +1,19 @@
 # Engineering Changelog
 
+## 2026-12-10: Phase 2c (GraphQL catalog + catalog-mcp)
+- **Spec:** `specs/features/2c-graphql-catalog.md`.
+- **Implemented:**
+  - Strawberry catalog simulator (workspace package; per-product decoration locations; alias, token and introspection limits; capped body; Bearer auth);
+  - GraphQL adapter with fixed documents and typed variables, strict JSON-mode validation and canonical money;
+  - deterministic Decimal pricing domain;
+  - catalog-mcp with 4 tools;
+  - compose services, Keycloak `catalog:read`, demo steps 19–22.
+- **Defects found and fixed:** D-15, D-16, plus 11 review findings (`docs/reviews/phase-2c-review.md`).
+- **Verification:**
+  - `make test`: 424 passed.
+  - `make test-e2e`: 15 passed.
+  - `make demo`: complete.
+
 ## 2026-12-10: Phase 2b (carrier REST + logistics-mcp)
 - **Spec:** `specs/features/2b-carrier-rest-logistics.md`.
 - **Implemented:**

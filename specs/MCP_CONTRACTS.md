@@ -124,12 +124,28 @@ Resource URI (local default): `http://localhost:8103/mcp`. Scope: `logistics:rea
 - Caller-facing, audited as `tool_error`: `UNKNOWN_WAREHOUSE`, `UNSERVICEABLE_DESTINATION`, `SHIPMENT_NOT_FOUND`, `INVALID_ARGUMENT`.
 - Common: `FORBIDDEN`, `TIMEOUT`, `INTERNAL_ERROR`.
 
+## catalog-mcp: Phase 2c (implemented)
+
+Resource URI (local default): `http://localhost:8104/mcp`. Scope: `catalog:read`. Backed by the simulated GraphQL catalog. Only **fixed GraphQL documents** with typed variables are sent; there is no generic query tool. The full contract is in [`features/2c-graphql-catalog.md`](features/2c-graphql-catalog.md).
+
+| Tool | Input | Notes |
+|---|---|---|
+| `search_products` | `text` (`^[A-Za-z0-9 -]{1,64}$`), `category` (enum), `color`, `limit` 1–25 | Active matching variants and the lowest tier price |
+| `get_product_details` | `product_code` (`^[A-Z]{2,5}-[0-9]{3}$`) | The description is untrusted |
+| `get_decoration_options` | `product_code` | Setup and run charges, max colours, production business days |
+| `price_product` | `sku`, `quantity` 1–100,000, `decoration_method_code`, `imprint_colors` 1–12, `locations` 1–4 | Deterministic Decimal breakdown computed in our domain; `is_binding: false`; excludes freight |
+
+**Errors:**
+- Caller-facing, audited as `tool_error`: `PRODUCT_NOT_FOUND`, `SKU_NOT_FOUND`, `DECORATION_NOT_AVAILABLE`, `QUANTITY_BELOW_MINIMUM`, `INVALID_ARGUMENT`.
+- Upstream, audited as `upstream_error`: `CATALOG_UNAVAILABLE`, `CATALOG_TIMEOUT`, `CATALOG_BAD_RESPONSE`, `CATALOG_ERROR`.
+- Common: `FORBIDDEN`, `TIMEOUT`, `INTERNAL_ERROR`.
+
 ## Planned servers (Phase 2+)
 
 | Server | Tools | Scopes |
 |---|---|---|
 | orders-mcp (Phase 4 additions) | `create_purchase_order_draft`, `submit_purchase_order_for_approval`, `submit_approved_purchase_order` | `orders:draft`, `orders:request_approval`, `orders:execute` |
-| catalog-mcp | `search_products`, `get_product_details`, `get_decoration_options`, `calculate_product_quote`, `get_product_artwork` | `catalog:read` |
+| catalog-mcp (2d addition) | `get_product_artwork` (short-lived signed URL) | `catalog:read` |
 | crm-mcp | `get_customer_profile`, `get_customer_order_history`, `create_support_ticket` | `crm:read`, `crm:tickets:create` |
 
 Approval is **not** an MCP tool. `orders:approve` is never granted to agent identities, and approval happens only through the API with a human session (ADR-0005, planned).

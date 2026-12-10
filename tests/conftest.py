@@ -312,3 +312,17 @@ async def carrier_url() -> AsyncIterator[str]:
     app = create_carrier_app(CarrierSimConfig(api_key=CARRIER_TEST_KEY, rate_per_second=1000, burst=1000))
     async with serve_app(app, free_port()) as base:
         yield base
+
+
+# ------------------------------------------------------------------------------- catalog GraphQL simulator
+
+CATALOG_TEST_KEY = "test-catalog-api-key"
+
+
+@pytest.fixture(scope="session")
+async def catalog_url() -> AsyncIterator[str]:
+    from catalog_sim.app import SimConfig as CatalogSimConfig
+    from catalog_sim.app import create_app as create_catalog_app
+
+    async with serve_app(create_catalog_app(CatalogSimConfig(api_key=CATALOG_TEST_KEY)), free_port()) as base:
+        yield f"{base}/graphql"

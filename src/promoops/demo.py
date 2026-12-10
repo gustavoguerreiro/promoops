@@ -24,6 +24,7 @@ from promoops.clients.inventory_mcp import (
 MCP_URL = os.environ.get("DEMO_MCP_URL", "http://localhost:8101/mcp")
 ORDERS_MCP_URL = os.environ.get("DEMO_ORDERS_MCP_URL", "http://localhost:8102/mcp")
 LOGISTICS_MCP_URL = os.environ.get("DEMO_LOGISTICS_MCP_URL", "http://localhost:8103/mcp")
+CATALOG_MCP_URL = os.environ.get("DEMO_CATALOG_MCP_URL", "http://localhost:8104/mcp")
 TOKEN_URL = os.environ.get(
     "DEMO_TOKEN_URL", "http://localhost:8180/realms/promoops/protocol/openid-connect/token"
 )
@@ -121,6 +122,7 @@ async def run() -> None:
 
     await orders_demo(agent, token)
     await logistics_demo(agent)
+    await catalog_demo(agent)
     print("\nDemo complete. Each call above is recorded in the tool_invocations table.")
 
 
@@ -239,6 +241,50 @@ async def logistics_demo(agent: ClientCredentials) -> None:
             result = await client.call_tool(
                 "calculate_shipping_cost", {**args, "destination_postal_code": zip_code}
             )
+            text = " ".join(c.text for c in result.content if isinstance(c, TextContent))
+            print(f"  {label}: {text.split(': ', 1)[-1].split(':')[0]}")
+
+
+async def catalog_demo(agent: ClientCredentials) -> None:
+    """Phase 2c: catalog-mcp -> GraphQL catalog simulator, with deterministic pricing in our domain."""
+    creds = ClientCredentials(agent.token_url, agent.client_id, agent.client_secret, "catalog:read")
+    _header("19. Separate token for catalog-mcp (scope=catalog:read)")
+    token = await fetch_client_credentials_token(creds)
+    print("token acquired (value not printed)")
+    async with (
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http,
+        Client(streamable_http_client(CATALOG_MCP_URL, http_client=http)) as client,
+    ):
+        _header("20. Find 'blue water bottle' in the catalog (fixed GraphQL document, typed variables)")
+        found = (
+            await client.call_tool("search_products", {"text": "water bottle", "color": "Blue"})
+        ).structured_content
+        assert found is not None
+        for p in found["products"]:
+            skus = [v["sku"] for v in p["matching_variants"]]
+            print(
+                f"  {p['product_code']} {p['name']} min={p['minimum_quantity']} from {p['price_from']} {skus}"
+            )
+
+        _header("21. Price 2,000 x WB-100-BLUE, 1-colour screen print (Decimal, half-up)")
+        args = {"sku": "WB-100-BLUE", "quantity": 2000, "decoration_method_code": "SP"}
+        b = (await client.call_tool("price_product", args)).structured_content
+        assert b is not None
+        print(f"  tier {b['tier_min_quantity']}+ @ {b['unit_price']} -> product {b['product_subtotal']}")
+        print(
+            f"  setup {b['setup_total']} + run {b['run_charge_total']} = {b['grand_total']} {b['currency']}"
+        )
+        print(
+            f"  decorated unit price {b['decorated_unit_price']}; production {b['production_business_days']} "
+            f"business days; binding={b['is_binding']}"
+        )
+
+        _header("22. Business rules are enforced by code, not by the model")
+        for bad, label in (
+            ({**args, "quantity": 50}, "below minimum"),
+            ({**args, "decoration_method_code": "PD"}, "pad print on a bottle"),
+        ):
+            result = await client.call_tool("price_product", bad)
             text = " ".join(c.text for c in result.content if isinstance(c, TextContent))
             print(f"  {label}: {text.split(': ', 1)[-1].split(':')[0]}")
 

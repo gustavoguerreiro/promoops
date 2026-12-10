@@ -10,6 +10,7 @@ COPY pyproject.toml uv.lock ./
 # Workspace member manifest: needed to resolve the lockfile, the simulator itself is not installed here.
 COPY integrations/legacy-erp/pyproject.toml integrations/legacy-erp/pyproject.toml
 COPY integrations/carrier-api/pyproject.toml integrations/carrier-api/pyproject.toml
+COPY integrations/catalog-graphql/pyproject.toml integrations/catalog-graphql/pyproject.toml
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
 COPY README.md alembic.ini ./
 COPY src ./src

@@ -37,6 +37,9 @@
 
 - Check constraints created by migrations 0001/0002 carry a doubled `ck_<table>_` prefix in the database (Alembic naming convention applied twice). This is harmless; 0003 onwards uses `op.f()`. A rename migration can clean it up.
 
+- `price_product` is a price breakdown, not a quote: no persistence, expiry or approval yet (Phase 3/4). Freight is priced separately by logistics-mcp.
+- Catalog reads are not cached yet; Redis caching with freshness metadata is planned for Phase 5.
+
 ## Testing
 - Tests that need PostgreSQL are skipped with an explicit reason if Docker is unavailable.
 - JWKS fetching is replaced by an in-memory transport in the unit, contract and API suites. Real Keycloak JWKS is covered only by `make test-e2e`.

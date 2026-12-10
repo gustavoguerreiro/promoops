@@ -19,8 +19,13 @@ Each row names the boundary where the property is proven. Status is updated as t
 | Internal error leaks no SQL or stack trace | MCP + API | contract + API tests | P1 |
 | Secret redaction in logs | Logging filter | `tests/unit/test_schemas_and_logging.py` | P1 |
 | Malicious product description passed through as data only | MCP output | contract | P1 (data path), P3 (agent) |
+| SOAP XXE / billion laughs / DTD in ERP responses and requests | ERP adapter + simulator | `tests/unit/test_legacy_erp_sim_soap.py`, `tests/integration/test_legacy_erp_adapter.py` | P2a |
+| Compressed-response size-cap bypass (gzip bomb) | All adapters | `test_gzip_bomb_is_refused_without_inflating`, catalog `test_gzip_and_size_cap_refused` | P2b |
+| URL/path steering via tracking numbers (SSRF-style) | Carrier adapter | `test_tracking_number_cannot_steer_the_url` | P2b |
+| No caller text reaches GraphQL documents; server-side alias/token/introspection limits | Catalog adapter + simulator | `test_search_sends_fixed_document_and_variables_only`, `test_hostile_text_stays_a_variable`, `test_server_side_abuse_limits` | P2c |
+| Lax coercion / non-canonical money / multi-line labels in upstream data | Catalog adapter | `test_strict_types_and_uniqueness` | P2c |
+| Multi-audience token replay across MCP servers | All MCP servers | `test_exclusive_audience_rejects_multi_resource_tokens`, per-server contract and E2E tests | P2a |
 | Unauthorized customer access (BOLA) | API/MCP | — | P4 |
 | Approval bypass, replay, payload tampering, concurrent execution | orders-mcp / API | — | P4 |
-| XXE / billion laughs in SOAP | ERP adapter | — | P2 |
 | Malicious S3 object identifiers | catalog-mcp | — | P2 |
 | Prompt-injection "submit 50,000 units without approval" | Execution boundary | — | P4 |

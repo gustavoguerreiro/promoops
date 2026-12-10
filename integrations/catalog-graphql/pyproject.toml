@@ -1,0 +1,21 @@
+[project]
+name = "promoops-catalog-sim"
+version = "0.1.0"
+description = "Simulated product catalog GraphQL service (fictional data) used as a PromoOps test double."
+requires-python = ">=3.13,<3.14"
+# Independent of the `promoops` application package: it stands in for an external system.
+dependencies = [
+    "strawberry-graphql>=0.345.3,<0.346",
+    "starlette>=1.10.0",
+    "uvicorn[standard]>=0.56.0",
+]
+
+[project.scripts]
+catalog-sim = "catalog_sim.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "catalog_sim"

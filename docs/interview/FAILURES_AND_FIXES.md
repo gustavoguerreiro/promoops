@@ -45,6 +45,16 @@ Every entry below actually happened in this repository, with the evidence named.
 - **What failed:** `ZoneInfo("America/New_York")` raised `ZoneInfoNotFoundError` on Windows, which has no system tz database.
 - **Fix:** depend on `tzdata` in both the application and the simulator.
 
+## D-15: Claiming a review before it existed (process, found by the independent reviewer, Phase 2c)
+- **What failed:** to save time, the docs were updated in parallel with the 2c review. The README and the traceability matrix said "independently reviewed" while the reviewer was still running, which is exactly what the project's honesty rules forbid. The reviewer caught it as R2c-03.
+- **Fix:** status claims are written only *after* the evidence file exists. The 2c review record, fixes and verification now back the claim.
+- **Lesson:** "done" language is a claim about evidence. Write it last.
+
+## D-16: A rounding test that could not detect wrong rounding (test quality, Phase 2c)
+- **What failed:** the "half-up" test used 1.0005 × 101 = 101.0505, which is not a tie, so every rounding mode except UP gives the same answer. The reviewer's mutation run showed HALF_EVEN and DOWN both passing.
+- **Fix:** exact ties (2.025 → 2.03; 5.12505 → 5.1251) with literal expected values; both mutants now fail.
+- **Lesson:** a money test must include an input where the alternatives disagree.
+
 ## D-13: A 65 KB gzip body walked past a 256 KB size cap (security, found by the independent reviewer, Phase 2b)
 - **What failed:** both adapters capped responses while reading `aiter_bytes()`, which yields **decompressed** chunks. httpx advertises `gzip, deflate` by default, so a hostile upstream could send a tiny compressed body that inflated to tens of megabytes in one synchronous call, before any check ran.
 - **Fix:** request `Accept-Encoding: identity`, refuse any other `Content-Encoding`, and count raw bytes (`aiter_raw()`). A related trap: `aiter_raw()` raises on responses that are already buffered in memory, which in-process test transports produce, so that case is handled explicitly.

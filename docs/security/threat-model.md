@@ -54,6 +54,16 @@ Authenticated employee (any role); compromised or malicious employee; external a
 | A5 | Over-broad agent capabilities ("excessive agency") | Narrow tools; per-server audience; agent identity gets read + draft + request-approval scopes only | [P1] design, [P4] |
 | A6 | Leaking the system prompt or secrets via the model | No secrets in prompts; API keys only in the provider client | [P3] |
 
+## Phase 2 integration threats (added 2026-12-10)
+
+| # | Threat | Mitigation | Status |
+|---|---|---|---|
+| X1 | Hostile upstream response (XXE, gzip bomb, oversized body, lax types, NaN or negative money) | Hardened parsers; identity encoding plus a raw-byte size cap; strict Pydantic/XSD validation; canonical money | Implemented (2a–2c) |
+| X2 | Caller-controlled URL, path or query language reaching an upstream | Fixed endpoints from config; pattern-validated IDs re-checked in adapters; fixed GraphQL documents with variables only | Implemented |
+| X3 | Upstream credentials leaking (logs, errors, proxies) | `SecretStr`; zeep loggers pinned; redaction of XML and header-style secrets; `trust_env=False`; opaque error messages | Implemented |
+| X4 | Upstream outage cascading (blocked event loop, retry storms, misleading codes) | Bounded retries with jitter; `Retry-After` cap; per-attempt timeouts; budgets validated against tool deadlines; readiness independent of upstreams | Implemented |
+| X5 | Injection text inside upstream business data (ERP notes, carrier events, catalog descriptions) | Returned only as data in fields labelled untrusted; constrained charsets where text is not free-form; no tool can act on it | Data path implemented; agent behaviour in Phase 3 |
+
 ## Residual risks (accepted for now)
 
 - Local Keycloak runs in dev mode over HTTP. TLS termination is a deployment concern ([P6]).

@@ -116,6 +116,8 @@ def test_settings_reject_upstream_budget_exceeding_tool_timeout() -> None:
         make_settings("postgresql+asyncpg://x/y", carrier_timeout_seconds=10, carrier_max_retries=2)
     with pytest.raises(ValidationError, match="ERP worst case"):
         make_settings("postgresql+asyncpg://x/y", erp_timeout_seconds=10)
+    with pytest.raises(ValidationError, match="catalog worst case"):
+        make_settings("postgresql+asyncpg://x/y", catalog_timeout_seconds=10)
 
 
 def test_business_holidays_parse_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:

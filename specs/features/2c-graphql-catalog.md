@@ -1,12 +1,12 @@
 # Feature 2c — Product catalog (GraphQL) and catalog-mcp
 
-Status: **Specified** (2026-12-10). Phase 2, slice c. Related: specs 2a/2b (integration patterns), ADR-0007.
+Status: **Locally verified, Independently reviewed** (2026-12-10; see `docs/reviews/phase-2c-review.md`). Phase 2, slice c. Related: specs 2a/2b (integration patterns), ADR-0007.
 
 ## 1. Problem statement
 The primary scenario starts with "customized blue water bottles": the agent must find matching products and their variants, know which decoration methods apply and what they cost, and price a quantity deterministically. Product content and price lists live in a separate catalog service that exposes **GraphQL**.
 
 ## 2. Business context [I]
-Promotional products are priced by **quantity breaks** (e.g. 100/250/500/1,000/2,500/5,000). Decoration adds a **setup charge** per imprint colour or location and a **run charge** per unit, and each method has its own **production time**. All catalog data here is fictional.
+Promotional products are priced by **quantity breaks** (e.g. 100/250/500/1,000/2,500/5,000). Decoration adds a **setup charge** per colour per location (one-off) and a **run charge** per unit per colour per location, and each method has its own **production time**. Where a method can be applied is defined **per product** (no wrap print on a backpack). All catalog data here is fictional.
 
 ## 3. Functional requirements
 | ID | Requirement |
@@ -15,7 +15,7 @@ Promotional products are priced by **quantity breaks** (e.g. 100/250/500/1,000/2
 | FR-2c-2 | An adapter sends **fixed, version-controlled GraphQL documents** with typed variables. The model never supplies GraphQL text, and no generic "query" tool exists |
 | FR-2c-3 | Responses with a top-level `errors` array, including partial data, are treated as failures. Responses are validated with Pydantic and size-capped |
 | FR-2c-4 | catalog-mcp exposes `search_products`, `get_product_details`, `get_decoration_options`, `price_product` |
-| FR-2c-5 | `price_product` computes a deterministic Decimal breakdown in **our** domain: tier unit price × qty + setup charges + run charges, with half-up rounding per line. It is a price breakdown, **not** a binding quote. Persisted quotes with expiry belong to Phase 3 |
+| FR-2c-5 | `price_product` computes a deterministic Decimal breakdown in **our** domain: tier unit price × qty + setup (per colour × location) + run charges (per unit × colour × location), with half-up rounding per line. It is a price breakdown, **not** a binding quote. Persisted quotes with expiry belong to Phase 3 |
 
 ## 4. Non-functional requirements
 - Same resilience policy as 2b: 2 s per attempt, 2 retries on connection/502–504, no retry on GraphQL errors.
@@ -42,14 +42,15 @@ None in the app DB. Catalog data lives in the simulator. SKUs match the inventor
 - Search text `__fail500` → HTTP 500 → `CATALOG_ERROR`.
 - `__fail503` → retried, then `CATALOG_UNAVAILABLE`.
 - `__slow` → `CATALOG_TIMEOUT`.
-- `__partial` → `data` together with `errors` → `CATALOG_BAD_RESPONSE`.
+- `__partial` → a response carrying `errors` → `CATALOG_BAD_RESPONSE`. The simulator returns `data: null` here, because the field is non-null; true partial data with errors is covered by an adapter unit test.
 - `__badtype` → a price that is not a decimal → `CATALOG_BAD_RESPONSE`.
 
 These triggers exist only in the simulator.
 
 ## 9. Security considerations
 - No GraphQL injection surface: the documents are constants and the inputs are variables validated by pattern.
-- Server-side: max depth 6, max 10 aliases, max 2,000 tokens; introspection disabled unless `CATALOG_SIM_INTROSPECTION=1`.
+- Server-side: max 10 aliases and max 2,000 tokens; introspection disabled unless `CATALOG_SIM_INTROSPECTION=1`. A depth limiter (6) is configured for future schema growth, but today's schema is at most 2 levels deep, so depth is bounded by the schema shape. Strawberry's depth limiter does not count `__`-prefixed (introspection) fields, which is one more reason introspection stays off (review R2c-07).
+- Untrusted catalog data is validated in JSON strict mode: no lax coercions, money only as plain decimal strings, canonicalised, constrained charsets for names and labels, and unique SKUs and decoration codes.
 - Product descriptions are untrusted, and one carries an injection payload.
 
 ## 10. Acceptance criteria

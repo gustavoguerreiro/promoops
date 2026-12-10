@@ -66,6 +66,16 @@ class Settings(BaseSettings):
     carrier_max_retry_after_seconds: float = Field(default=2.0, ge=0, le=10)
     business_holidays: list[date] = []
 
+    # --- Catalog MCP server + GraphQL adapter -------------------------------------------------
+    catalog_mcp_resource: str = "http://localhost:8104/mcp"
+    catalog_mcp_allowed_hosts: list[str] = ["localhost:8104", "127.0.0.1:8104"]
+    catalog_mcp_allowed_origins: list[str] = ["http://localhost:8104", "http://127.0.0.1:8104"]
+    catalog_tool_timeout_seconds: float = Field(default=12.0, gt=0, le=60)
+    catalog_graphql_url: str = "http://localhost:8203/graphql"
+    catalog_api_key: SecretStr = SecretStr("")
+    catalog_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
+    catalog_max_retries: int = Field(default=2, ge=0, le=5)
+
     # --- API ------------------------------------------------------------------------------------
     api_audience: str = "promoops-api"
 
@@ -83,6 +93,9 @@ class Settings(BaseSettings):
         )
         if erp >= self.orders_tool_timeout_seconds:
             raise ValueError(f"ERP worst case {erp}s must be below orders_tool_timeout_seconds")
+        catalog = _worst_case_seconds(self.catalog_timeout_seconds, self.catalog_max_retries, 2.0)
+        if catalog >= self.catalog_tool_timeout_seconds:
+            raise ValueError(f"catalog worst case {catalog}s must be below catalog_tool_timeout_seconds")
         if carrier >= self.logistics_tool_timeout_seconds:
             raise ValueError(f"carrier worst case {carrier}s must be below logistics_tool_timeout_seconds")
         return self

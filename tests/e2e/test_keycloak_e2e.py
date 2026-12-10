@@ -243,3 +243,29 @@ async def test_logistics_rejects_other_resource_tokens() -> None:
     for scope in ("orders:read", "inventory:read"):
         token = await fetch_client_credentials_token(_agent(scope))
         assert (await _tools_list(LOGISTICS_URL, token)).status_code == 401
+
+
+CATALOG_URL = os.environ.get("DEMO_CATALOG_MCP_URL", "http://localhost:8104/mcp")
+
+
+async def test_catalog_price_through_containerized_graphql() -> None:
+    import httpx2
+    from mcp import Client
+    from mcp.client.streamable_http import streamable_http_client
+
+    token = await fetch_client_credentials_token(_agent("catalog:read"))
+    async with (
+        httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}) as http,
+        Client(streamable_http_client(CATALOG_URL, http_client=http)) as client,
+    ):
+        result = await client.call_tool(
+            "price_product", {"sku": "WB-100-BLUE", "quantity": 2000, "decoration_method_code": "SP"}
+        )
+    assert not result.is_error and result.structured_content is not None
+    assert result.structured_content["grand_total"] == "10250.00"
+
+
+async def test_catalog_rejects_other_resource_tokens() -> None:
+    for scope in ("orders:read", "logistics:read"):
+        token = await fetch_client_credentials_token(_agent(scope))
+        assert (await _tools_list(CATALOG_URL, token)).status_code == 401
