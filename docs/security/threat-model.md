@@ -41,7 +41,7 @@ Authenticated employee (any role); compromised or malicious employee; external a
 | D3 | JWKS refresh storm (unknown `kid` flood) | MCP → IdP | Minimum refresh interval; cache TTL | [P1] |
 | E1 | Agent invokes a tool its user may not use | Agent → MCP | RFC 8693 exchange with role-gated client scopes: delegated tokens carry only what the user's roles allow; the server enforces them; tool filtering is only a convenience. Residual: chained re-exchange by the holder of the agent secret, within the user's session and roles | [P4a] |
 | E2 | Agent approves its own PO | Agent → API | No approval MCP tool; `orders:approve` is role-gated to ops_manager, has the API audience, and cannot be obtained by the agent client or by exchange; human-client check; approver ≠ requester in the API, the UPDATE predicate and a DB CHECK | [P4b] |
-| E3 | Duplicate or replayed execution | orders-mcp → ERP | Unique idempotency key; atomic state claim; `EXECUTION_UNCERTAIN` + reconciliation instead of blind retry | [P4] |
+| E3 | Duplicate or replayed execution | orders-mcp → ERP | Claim committed before send (UNIQUE approval and per-requester key); the ERP is idempotent by our client reference; `EXECUTION_UNCERTAIN` is never resent; the guarded reconciler looks orders up by reference | [P4c] |
 
 ## AI-specific threats
 

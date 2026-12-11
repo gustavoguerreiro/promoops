@@ -75,6 +75,12 @@
 - **No credit limits or per-customer pricing agreements** yet.
 - **No unified `audit_events` table yet:** decisions live on the approval row and in the logs.
 
+## Execution (Phase 4c)
+- **Exactly-once is not claimed:** delivery is at-least-once, made idempotent by the ERP's client-reference key. The simulator implements that key; a real ERP must too.
+- **Reconciliation is run explicitly** (`make reconcile`). Phase 5 schedules it.
+- **Delegated orders tokens** carry `orders:execute` whenever the user's role allows it. Executing needs the UUID of the user's own approved order (review R4c-10).
+- **Lost precision on read-back:** the legacy ERP stores 4-decimal unit prices. Charges are sent as one unit, so lines read back from the ERP still sum to the approved total.
+
 ## Testing
 - Tests that need PostgreSQL are skipped with an explicit reason if Docker is unavailable.
 - JWKS fetching is replaced by an in-memory transport in the unit, contract and API suites. Real Keycloak JWKS is covered only by `make test-e2e`.

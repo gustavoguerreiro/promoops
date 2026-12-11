@@ -37,6 +37,8 @@ Each row names the boundary where the property is proven. Status is updated as t
 | Approval binds content: digest echo, payload/draft integrity, concurrent decisions, expiry | Purchasing service | `test_tampered_approval_payload_cannot_be_approved`, `test_concurrent_decisions_have_one_winner`, `test_failed_decision_on_an_expired_request_records_expired` | P4b |
 | Quote integrity: replay recomputation, row columns vs document, copied documents | Purchasing service + replay | `test_replay_detects_tampering[7]`, `test_row_columns_must_agree_with_the_verified_document[3]`, `test_document_copied_into_another_row_is_refused`, `test_integrity_failure_is_audited_as_upstream_error` | P4b |
 | Quote/draft ownership (BOLA) and customer assignment | orders-mcp | `test_drafting_tools_scopes_identity_and_audit`, `test_ownership_assignment_and_role_limits` | P4b |
+| ERP execution at most once as a business effect: claim before send, replay without resend, uncertain never resent, reconciliation, ABA-safe updates | Execution service + SOAP simulator | `tests/integration/test_execution.py`, `test_parallel_submissions_of_one_reference_create_one_order`, `test_commit_then_hang_is_resolved_by_reconciliation` | P4c |
+| Only approved payload bytes are sent; contract bounds; conservative in-band classification | Execution + adapter | `test_tampered_approval_payload_is_never_sent`, `test_orders_outside_the_erp_contract_are_refused_before_claiming`, `test_in_band_codes_are_classified_conservatively` | P4c |
 | Approval bypass, replay, payload tampering, concurrent execution | orders-mcp / API | — | P4 |
 | Malicious S3 object identifiers | catalog-mcp | — | P2 |
 | Prompt-injection "submit 50,000 units without approval" | Execution boundary | — | P4 |
