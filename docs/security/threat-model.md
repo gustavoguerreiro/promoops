@@ -27,7 +27,7 @@ Authenticated employee (any role); compromised or malicious employee; external a
 | S2 | Token from another audience replayed against an MCP server (token passthrough) | Client → MCP | Strict `aud` check per server; distinct resource URI per server; SDK `validate_token_resource` | [P1] |
 | S3 | Agent impersonating a user or manager through arguments (`"approved_by":"manager"`) | LLM → MCP | Identity only from the verified token; no identity or approval fields in tool schemas | [P1] design rule, [P4] approval tools |
 | S4 | DNS rebinding against a locally bound MCP server | Browser → MCP | Host/Origin allow-lists always enabled | [P1] |
-| T1 | Modifying an approved PO payload before execution | Agent → orders-mcp | Canonical payload SHA-256 digest bound to approval; recomputed at execution | [P4] |
+| T1 | Modifying a PO payload before or after approval | Agent/DB → orders-mcp | Canonical payload SHA-256 bound to the approval; the approver echoes the digest; before a decision, the payload is re-hashed and recomputed from the draft (`integrity_verified`); quotes are recomputed from evidence by replay and row columns must match the verified document. Recomputed at execution (4c) | [P4b] approval side, [P4c] execution |
 | T2 | SQL injection via tool arguments | MCP → DB | Strict input patterns, bound parameters only, no SQL-shaped tools | [P1] |
 | T3 | XXE / entity expansion in SOAP responses | ERP → adapter | `defusedxml`/lxml with `resolve_entities=False`, no network, size limits | [P2] |
 | T4 | Tampering with audit rows | DB | Least-privilege DB role for services (INSERT/SELECT only on audit tables) | [P4]; **limit:** a superuser can still modify rows, so the table is not tamper-proof |
@@ -40,7 +40,7 @@ Authenticated employee (any role); compromised or malicious employee; external a
 | D2 | Unbounded agent loops and token spend | Agent | Per-run budgets: model turns, tool calls (all-or-nothing per turn), output tokens per turn, total tokens, estimated cost (unpriced models at the highest known rate) and wall-clock; tool results capped at 64 KiB | [P3] |
 | D3 | JWKS refresh storm (unknown `kid` flood) | MCP → IdP | Minimum refresh interval; cache TTL | [P1] |
 | E1 | Agent invokes a tool its user may not use | Agent → MCP | RFC 8693 exchange with role-gated client scopes: delegated tokens carry only what the user's roles allow; the server enforces them; tool filtering is only a convenience. Residual: chained re-exchange by the holder of the agent secret, within the user's session and roles | [P4a] |
-| E2 | Agent approves its own PO | Agent → API | No approval MCP tool; `orders:approve` never granted to agent clients; approver ≠ requester check | [P4] |
+| E2 | Agent approves its own PO | Agent → API | No approval MCP tool; `orders:approve` is role-gated to ops_manager, has the API audience, and cannot be obtained by the agent client or by exchange; human-client check; approver ≠ requester in the API, the UPDATE predicate and a DB CHECK | [P4b] |
 | E3 | Duplicate or replayed execution | orders-mcp → ERP | Unique idempotency key; atomic state claim; `EXECUTION_UNCERTAIN` + reconciliation instead of blind retry | [P4] |
 
 ## AI-specific threats

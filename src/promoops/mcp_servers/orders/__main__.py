@@ -13,8 +13,10 @@ from promoops.db.session import create_engine, create_session_factory
 from promoops.integrations.legacy_erp import LegacyErpClient
 from promoops.integrations.resilience import RetryPolicy
 from promoops.log import configure_logging
+from promoops.logistics.calendar import BusinessCalendar
 from promoops.mcp_servers.orders.server import create_orders_mcp_app
 from promoops.orders.service import OrdersService
+from promoops.purchasing.service import PurchasingService
 from promoops.security.jwt import JwksCache, JwtValidator
 from promoops.security.mcp_auth import McpJwtTokenVerifier
 
@@ -52,11 +54,17 @@ async def serve() -> None:
             leeway_seconds=settings.jwt_leeway_seconds,
             exclusive_audience=True,
         )
+        sessions = create_session_factory(engine)
         app = create_orders_mcp_app(
             settings,
             service=OrdersService(erp, business_time_zone=settings.business_time_zone),
-            session_factory=create_session_factory(engine),
+            session_factory=sessions,
             token_verifier=McpJwtTokenVerifier(validator),
+            purchasing=PurchasingService(
+                sessions,
+                calendar=BusinessCalendar.with_holidays(settings.business_holidays),
+                business_time_zone=settings.business_time_zone,
+            ),
         )
         config = uvicorn.Config(
             app,

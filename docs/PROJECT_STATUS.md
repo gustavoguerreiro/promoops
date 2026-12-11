@@ -4,9 +4,9 @@ Last updated: 2026-12-10.
 
 ## Current phase
 **Phase 4 in progress.**
-- **4a, identity and delegation:** Locally verified, Independently reviewed (`docs/reviews/phase-4a-review.md`), and committed.
-- **Next: 4b:** PO drafts from quotes and human approvals bound to a payload digest.
-- Phases 1–3 are complete. Human review is pending for everything.
+- **Done:** 4a (identity and delegation) and 4b (PO drafts and human approvals). Both are Locally verified, Independently reviewed (`docs/reviews/phase-4a-review.md`, `phase-4b-review.md`), and committed.
+- **Next: 4c:** execution in the ERP with idempotency, `EXECUTION_UNCERTAIN` and reconciliation.
+- Human review is pending for everything.
 
 ## Completed capabilities
 - **MCP servers (14 tools in total):**
@@ -30,26 +30,22 @@ Last updated: 2026-12-10.
 ## Latest verified results (2026-12-11, Windows 11, Docker Desktop, Python 3.13.0)
 | Check | Result |
 |---|---|
-| `make lint` / `make typecheck` | clean / clean |
-| `make test` | **565 passed**, 46 deselected (E2E + live), coverage 86% |
-| `make up` | 12 services healthy (Keycloak re-imported from the realm file) |
-| `make test-e2e` | **45 passed** (real users, token exchange, API container) |
+| `make lint` / `make typecheck` | clean / clean (102 files) |
+| `make test` | **591 passed**, 51 deselected (E2E + live), coverage 86% |
+| `make up` + `make seed` | all services healthy; 7 customer assignments |
+| `make test-e2e` | **50 passed** (real users, exchange, drafting via the agent, approvals via the API) |
 | `make demo` | complete, steps 1–25 |
 | `pytest -m live_llm` | **not run**: paid; Gustavo declined for now (2026-12-11) |
 
 ## In progress
-- **Phase 4 slices:** 4a is done. Next:
-  - **4b. PO drafts and approvals:**
-    - migration 0006 (`purchase_order_drafts`, `approval_requests`, `customer_assignments`);
-    - orders-mcp `create_purchase_order_draft(quote_id, customer_number)` [`orders:draft`: quote owner and an assigned customer only; quote recomputed from stored evidence (R3-12)];
-    - `submit_purchase_order_for_approval(draft_id)` [`orders:request_approval`, canonical payload + SHA-256];
-    - API approve/reject [`orders:approve`, human token, approver ≠ requester, atomic `UPDATE ... WHERE status='PENDING'`];
-    - new role-gated scopes in the realm.
-  - **4c. Execution:**
-    - ERP WSDL and simulator `SubmitPurchaseOrder` + `FindOrderByClientReference`, idempotent by client reference, with a commit-then-timeout trigger;
-    - orders-mcp `submit_approved_purchase_order(approval_id, idempotency_key)` [`orders:execute`, digest recomputed; `po_executions UNIQUE(approval_id)`; `EXECUTION_UNCERTAIN`];
-    - reconciliation job (ADR-0005).
-- **Resume here:** write `specs/features/4b-drafts-approvals.md`, then implement 4b.
+- **4c. Execution**, not started:
+  - ERP WSDL and simulator `SubmitPurchaseOrder` + `FindOrderByClientReference`, idempotent by `client_reference`, with a commit-then-timeout trigger;
+  - orders-mcp `submit_approved_purchase_order(approval_id, idempotency_key)` [`orders:execute`]:
+    - recompute the digest from the draft and compare it with the stored digest and payload (review R4b-11);
+    - `po_executions UNIQUE(approval_id)`; the same key with a different payload → 409;
+    - ERP timeout after send → `EXECUTION_UNCERTAIN`;
+  - reconciliation job (ADR-0005).
+- **Resume here:** write `specs/features/4c-execution-reconciliation.md`, then implement 4c.
 
 ## Remaining tasks (next phases)
 - Phase 4: browser SSO, token exchange, PO drafts, approvals, idempotent execution, reconciliation, `audit_events`, least-privilege DB roles.

@@ -1,5 +1,20 @@
 # Engineering Changelog
 
+## 2026-12-11: Phase 4b (PO drafts and human approval bound to a payload digest)
+- **Spec:** `specs/features/4b-drafts-approvals.md`. ADR-0005 implemented on the approval side.
+- **Implemented:**
+  - migration 0006 (`customer_assignments`, `purchase_order_drafts`, `approval_requests` with self-approval and decision-consistency CHECKs);
+  - quote recomputation by replaying stored evidence;
+  - orders-mcp `create_purchase_order_draft` / `submit_purchase_order_for_approval` (owner and assigned customer only; identifiers in, code-built content out);
+  - API approvals (`orders:approve`, human only, digest echo, atomic one-winner transitions, integrity re-check before deciding);
+  - role-gated drafting and approval scopes; fixed demo user IDs; a second ops manager;
+  - a scripted drafting scenario.
+- **Review:** 11 findings (`docs/reviews/phase-4b-review.md`), including the trusted-row-column defect (D-22).
+- **Verification:**
+  - `make test`: 591 passed.
+  - `make test-e2e`: 50 passed.
+  - `make demo`: complete.
+
 ## 2026-12-11: Phase 4a (identities, role-gated scopes, user-delegated agent runs)
 - **Spec:** `specs/features/4a-identity-delegation.md`. ADR-0004 §6 implemented.
 - **Realm:** roles; synthetic users with a generated password; role-gated client scopes; `agent:run`; browser PKCE client; test-only password-grant client; token exchange on `promoops-agent`; brute-force protection.

@@ -68,6 +68,13 @@
 - **Rate limits:** API agent runs are capped per process (4) and per user (2). There is no time-window rate limit yet (Phase 5).
 - **Browser login:** the PKCE client exists, but no UI uses it until Phase 5.
 
+## Drafts and approvals (Phase 4b)
+- **Approver scope:** every operations manager sees and can decide every approval; there is no per-customer approver scoping. Two synthetic managers exist.
+- **Immutability:** draft content and approval payloads are not immutable at the DB level. Tampering is detected (`integrity_verified`, `APPROVAL_INTEGRITY_ERROR`, quote replay) rather than prevented.
+- **Rule changes:** a change to pricing or calendar rules makes older quotes fail recomputation (`QUOTE_INTEGRITY_ERROR`). This fails closed, but the user must re-quote.
+- **No credit limits or per-customer pricing agreements** yet.
+- **No unified `audit_events` table yet:** decisions live on the approval row and in the logs.
+
 ## Testing
 - Tests that need PostgreSQL are skipped with an explicit reason if Docker is unavailable.
 - JWKS fetching is replaced by an in-memory transport in the unit, contract and API suites. Real Keycloak JWKS is covered only by `make test-e2e`.

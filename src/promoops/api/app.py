@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from promoops.api.agent_routes import AgentRunner, AgentRunReader, register_agent_routes
+from promoops.api.approval_routes import register_approval_routes
 from promoops.config import Settings
 from promoops.http_middleware import CorrelationIdMiddleware
 from promoops.inventory.schemas import StockAvailabilityQuery, StockAvailabilityResult
@@ -27,6 +28,7 @@ from promoops.inventory.service import (
     SkuDiscontinuedError,
 )
 from promoops.log import correlation_id_var
+from promoops.purchasing.service import PurchasingService
 from promoops.security.jwt import JwtValidator, Principal, TokenValidationError
 from promoops.security.scopes import INVENTORY_READ, InsufficientScopeError, require_scopes
 
@@ -67,6 +69,7 @@ def create_api_app(
     validator: JwtValidator,
     agent_runner: AgentRunner | None = None,
     agent_reader: AgentRunReader | None = None,
+    purchasing: PurchasingService | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="PromoOps API",
@@ -152,6 +155,9 @@ def create_api_app(
         register_agent_routes(
             app, scoped=scoped, problem=ProblemError, runner=agent_runner, reader=agent_reader
         )
+
+    if purchasing is not None:
+        register_approval_routes(app, scoped=scoped, problem=ProblemError, purchasing=purchasing)
 
     app.add_middleware(CorrelationIdMiddleware)
     return app

@@ -135,6 +135,72 @@
           }
         }
       ]
+    },
+    {
+      "name": "orders:draft",
+      "description": "Create PO drafts from your own quotes (spec 4b). Audience: orders-mcp.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "orders-draft-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "${PROMOOPS_ORDERS_MCP_RESOURCE:http://localhost:8102/mcp}",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "orders:request_approval",
+      "description": "Submit your PO drafts for approval (spec 4b). Audience: orders-mcp.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "orders-request_approval-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "${PROMOOPS_ORDERS_MCP_RESOURCE:http://localhost:8102/mcp}",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "orders:approve",
+      "description": "Approve or reject PO approval requests through the API (spec 4b). Audience: promoops-api.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "orders-approve-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "promoops-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "defaultDefaultClientScopes": [
@@ -187,7 +253,9 @@
         "inventory:read",
         "orders:read",
         "logistics:read",
-        "catalog:read"
+        "catalog:read",
+        "orders:draft",
+        "orders:request_approval"
       ],
       "attributes": {
         "standard.token.exchange.enabled": "true"
@@ -264,7 +332,8 @@
       ],
       "optionalClientScopes": [
         "agent:run",
-        "inventory:read"
+        "inventory:read",
+        "orders:approve"
       ]
     },
     {
@@ -299,7 +368,8 @@
       ],
       "optionalClientScopes": [
         "agent:run",
-        "inventory:read"
+        "inventory:read",
+        "orders:approve"
       ]
     }
   ],
@@ -378,6 +448,26 @@
         "warehouse_operator",
         "ops_manager"
       ]
+    },
+    {
+      "clientScope": "orders:draft",
+      "roles": [
+        "sales_rep",
+        "ops_manager"
+      ]
+    },
+    {
+      "clientScope": "orders:request_approval",
+      "roles": [
+        "sales_rep",
+        "ops_manager"
+      ]
+    },
+    {
+      "clientScope": "orders:approve",
+      "roles": [
+        "ops_manager"
+      ]
     }
   ],
   "users": [
@@ -397,7 +487,8 @@
           "value": "${DEMO_USERS_PASSWORD}",
           "temporary": false
         }
-      ]
+      ],
+      "id": "df063711-178d-529e-90d9-3219726c2fac"
     },
     {
       "username": "sam.support",
@@ -415,7 +506,8 @@
           "value": "${DEMO_USERS_PASSWORD}",
           "temporary": false
         }
-      ]
+      ],
+      "id": "a84caa6f-7496-5683-ac5d-266626650920"
     },
     {
       "username": "will.warehouse",
@@ -433,7 +525,8 @@
           "value": "${DEMO_USERS_PASSWORD}",
           "temporary": false
         }
-      ]
+      ],
+      "id": "663c686d-3a7e-541c-b1a3-91819056ba4c"
     },
     {
       "username": "olivia.ops",
@@ -451,7 +544,27 @@
           "value": "${DEMO_USERS_PASSWORD}",
           "temporary": false
         }
-      ]
+      ],
+      "id": "1e563cac-8abb-567c-ab98-d930fe53d816"
+    },
+    {
+      "username": "otto.ops",
+      "enabled": true,
+      "email": "otto.ops@promoops.test",
+      "emailVerified": true,
+      "firstName": "Otto",
+      "lastName": "Ops",
+      "realmRoles": [
+        "ops_manager"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "id": "0c9f5fa1-2921-55ab-9d47-6a87d041326b"
     },
     {
       "username": "andy.auditor",
@@ -469,7 +582,8 @@
           "value": "${DEMO_USERS_PASSWORD}",
           "temporary": false
         }
-      ]
+      ],
+      "id": "b469066d-9517-593c-8861-237b09fc7774"
     },
     {
       "username": "service-account-promoops-demo-agent",

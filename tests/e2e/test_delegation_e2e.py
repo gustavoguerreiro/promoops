@@ -20,6 +20,7 @@ EXPECTED = {  # spec 4a §6
     "sam.support": {"inventory:read", "orders:read", "logistics:read", "catalog:read", "agent:run"},
     "will.warehouse": {"inventory:read", "logistics:read", "agent:run"},
     "olivia.ops": {"inventory:read", "orders:read", "logistics:read", "catalog:read", "agent:run"},
+    "otto.ops": {"inventory:read", "orders:read", "logistics:read", "catalog:read", "agent:run"},
     "andy.auditor": set(),
 }
 

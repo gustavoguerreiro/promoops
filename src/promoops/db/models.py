@@ -262,3 +262,68 @@ class Quote(Base):
     evidence_sha256: Mapped[str] = mapped_column(String(64))
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
     evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+
+
+class CustomerAssignment(Base):
+    """Which person may draft purchase orders for which ERP customer (spec 4b)."""
+
+    __tablename__ = "customer_assignments"
+    __table_args__ = (CheckConstraint("customer_number ~ '^C[0-9]{4}$'", name="customer_format"),)
+
+    subject: Mapped[str] = mapped_column(String(255), primary_key=True)
+    customer_number: Mapped[str] = mapped_column(String(16), primary_key=True)
+    customer_name: Mapped[str] = mapped_column(String(120))
+
+
+class PurchaseOrderDraft(Base):
+    __tablename__ = "purchase_order_drafts"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'EXPIRED')", name="status_valid"
+        ),
+        CheckConstraint("amount >= 0", name="amount_non_negative"),
+        CheckConstraint("client_reference ~ '^PRO-[A-Z2-7]{10}$'", name="reference_format"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    quote_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("quotes.id"), unique=True)
+    requester: Mapped[str] = mapped_column(String(255))
+    customer_number: Mapped[str] = mapped_column(String(16))
+    customer_name: Mapped[str] = mapped_column(String(120))
+    client_reference: Mapped[str] = mapped_column(String(20), unique=True)
+    status: Mapped[str] = mapped_column(String(20))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3))
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ApprovalRequest(Base):
+    """A request for a human decision on one draft, bound to the payload digest (ADR-0005, spec 4b)."""
+
+    __tablename__ = "approval_requests"
+    __table_args__ = (
+        CheckConstraint("status IN ('PENDING', 'APPROVED', 'REJECTED', 'EXPIRED')", name="status_valid"),
+        CheckConstraint("payload_digest ~ '^[0-9a-f]{64}$'", name="digest_format"),
+        CheckConstraint("expires_at > created_at", name="expiry_after_creation"),
+        CheckConstraint("decided_by IS NULL OR decided_by <> requester", name="no_self_approval"),
+        CheckConstraint(
+            "(decided_by IS NOT NULL AND decided_at IS NOT NULL) = (status IN ('APPROVED', 'REJECTED'))",
+            name="decision_consistent",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    draft_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("purchase_order_drafts.id"), unique=True)
+    requester: Mapped[str] = mapped_column(String(255))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    payload_digest: Mapped[str] = mapped_column(String(64))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3))
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str | None] = mapped_column(String(255))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None] = mapped_column(String(500))

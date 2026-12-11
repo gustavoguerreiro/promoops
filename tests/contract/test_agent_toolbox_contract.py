@@ -18,7 +18,7 @@ class Tokens:
     def __init__(self, make_token: TokenFactory, audience: str) -> None:
         self.make_token, self.audience, self.scopes = make_token, audience, []
 
-    async def token_for(self, scope: str) -> str:
+    async def token_for(self, scope: str, optional: tuple[str, ...] = ()) -> str:
         self.scopes.append(scope)
         return self.make_token(audience=self.audience, scope=scope)
 

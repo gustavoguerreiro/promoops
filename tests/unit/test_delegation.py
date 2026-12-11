@@ -268,7 +268,7 @@ async def test_unavailable_reasons_are_codes_never_free_text() -> None:
     from promoops.agent.toolbox import McpServerSpec, McpToolbox
 
     class Tokens:
-        async def token_for(self, scope: str) -> str:
+        async def token_for(self, scope: str, optional: tuple[str, ...] = ()) -> str:
             if scope == "orders:read":
                 raise ScopeNotGrantedError(scope)
             raise _Odd("boom")

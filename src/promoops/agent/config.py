@@ -85,10 +85,11 @@ class AgentSettings(BaseSettings):
             timeout_seconds=self.timeout_seconds,
         )
 
-    def mcp_servers(self) -> list[McpServerSpec]:
+    def mcp_servers(self, *, delegated: bool = False) -> list[McpServerSpec]:
+        drafting = ("orders:draft", "orders:request_approval") if delegated else ()
         return [
             McpServerSpec("inventory", self.inventory_mcp_url, "inventory:read"),
-            McpServerSpec("orders", self.orders_mcp_url, "orders:read"),
+            McpServerSpec("orders", self.orders_mcp_url, "orders:read", drafting),
             McpServerSpec("logistics", self.logistics_mcp_url, "logistics:read"),
             McpServerSpec("catalog", self.catalog_mcp_url, "catalog:read"),
         ]

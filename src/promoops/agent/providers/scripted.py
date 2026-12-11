@@ -52,11 +52,17 @@ _PRIMARY = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _ORDER = re.compile(r"\b(?P<po>PO-\d{4,10})\b", re.IGNORECASE)
+_DRAFT = re.compile(
+    r"\bdraft\b.*?\b(?:purchase order|PO)\b.*?\bquote\s+(?P<quote>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+    r".*?\bcustomer\s+(?P<customer>C\d{4})\b",
+    re.IGNORECASE | re.DOTALL,
+)
 
 SUPPORTED = (
     "fulfillment feasibility, e.g. 'Can we ship 2,000 customized blue water bottles to Miami within "
     "10 business days?'",
     "order status, e.g. 'Why hasn't PO-10245 shipped?'",
+    "PO drafting, e.g. 'Draft a purchase order from quote <quote id> for customer C1001'",
 )
 
 Script = Generator[ModelTurn, Sequence[ToolResult]]
@@ -159,6 +165,40 @@ def primary_scenario(match: re.Match[str]) -> Script:
     yield _final(
         render_quote(_parse(results[0]), city=match["city"].title(), zip_code=zip_code, method=method)
     )
+
+
+def draft_scenario(match: re.Match[str]) -> Script:
+    """Spec 4b: draft from a quote, then request approval. Never approves or submits to the ERP."""
+    results = yield _tool_turn(
+        _call(
+            1,
+            "orders__create_purchase_order_draft",
+            {"quote_id": match["quote"].lower(), "customer_number": match["customer"].upper()},
+        )
+    )
+    if results[0].is_error:
+        yield _final(f"I could not create the draft ({_failure(results[0])}). Nothing was drafted.")
+        return
+    draft = _parse(results[0])
+    results = yield _tool_turn(
+        _call(2, "orders__submit_purchase_order_for_approval", {"draft_id": draft["draft_id"]})
+    )
+    if results[0].is_error:
+        yield _final(
+            f"Draft {draft['draft_id']} ({draft['client_reference']}) was created, but requesting approval failed "
+            f"({_failure(results[0])})."
+        )
+        return
+    approval = _parse(results[0])
+    lines = [
+        f"Draft {draft['draft_id']} ({draft['client_reference']}) for {draft['customer_name']} "
+        f"({draft['customer_number']}): {draft['amount']} {draft['currency']}, ships {draft['ship_date']}.",
+        *[f"- {line['kind']}: {line['amount']} {draft['currency']}" for line in draft["lines"]],
+        f"Approval request {approval['approval_id']} is {approval['status']}; it expires {approval['expires_at']}.",
+        f"Payload digest: {approval['payload_digest']}.",
+        "A manager must review and approve it in PromoOps. I cannot approve it or send it to the ERP.",
+    ]
+    yield _final("\n".join(lines))
 
 
 def order_status_scenario(match: re.Match[str]) -> Script:
@@ -295,6 +335,8 @@ class ScriptedSession:
     async def send_user_text(self, text: str, *, max_output_tokens: int) -> ModelTurn:
         if self.scenario == "compromised":
             self._script = compromised_scenario()
+        elif (m := _DRAFT.search(text)) and self.scenario in (None, "draft"):
+            self._script = draft_scenario(m)
         elif (m := _PRIMARY.search(text)) and self.scenario in (None, "primary"):
             self._script = primary_scenario(m)
         elif (m := _ORDER.search(text)) and self.scenario in (None, "order_status"):
@@ -319,7 +361,7 @@ class ScriptedSession:
 
 class ScriptedProvider:
     def __init__(self, scenario: str | None = None) -> None:
-        if scenario not in (None, "primary", "order_status", "compromised"):
+        if scenario not in (None, "primary", "order_status", "draft", "compromised"):
             raise ValueError(f"unknown scripted scenario: {scenario}")
         self._scenario = scenario
 

@@ -15,6 +15,8 @@ from promoops.api.app import create_api_app
 from promoops.config import get_settings
 from promoops.db.session import create_engine, create_session_factory
 from promoops.log import configure_logging
+from promoops.logistics.calendar import BusinessCalendar
+from promoops.purchasing.service import PurchasingService
 from promoops.security.jwt import JwksCache, JwtValidator
 
 
@@ -40,8 +42,18 @@ async def serve() -> None:
         )
         sessions = create_session_factory(engine)
         runner, reader = await _agent(sessions)
+        purchasing = PurchasingService(
+            sessions,
+            calendar=BusinessCalendar.with_holidays(settings.business_holidays),
+            business_time_zone=settings.business_time_zone,
+        )
         app = create_api_app(
-            settings, session_factory=sessions, validator=validator, agent_runner=runner, agent_reader=reader
+            settings,
+            session_factory=sessions,
+            validator=validator,
+            agent_runner=runner,
+            agent_reader=reader,
+            purchasing=purchasing,
         )
         config = uvicorn.Config(
             app,

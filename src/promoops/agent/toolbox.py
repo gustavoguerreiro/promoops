@@ -34,7 +34,16 @@ MAX_MESSAGE_CHARS = 500
 # purpose: a presigned URL is a bearer capability and must not enter model context or provider logs.
 MODEL_ALLOWLIST: dict[str, frozenset[str]] = {
     "inventory": frozenset({"check_stock_availability"}),
-    "orders": frozenset({"get_order_status", "get_purchase_order", "list_delayed_orders"}),
+    "orders": frozenset(
+        {
+            "get_order_status",
+            "get_purchase_order",
+            "list_delayed_orders",
+            # Drafting only (spec 4b): approval and execution are never model-reachable.
+            "create_purchase_order_draft",
+            "submit_purchase_order_for_approval",
+        }
+    ),
     "logistics": frozenset(
         {"calculate_shipping_cost", "estimate_delivery_date", "track_shipment", "list_shipment_exceptions"}
     ),
@@ -64,10 +73,13 @@ class McpServerSpec:
     name: str
     url: str
     scope: str
+    # Extra scopes for the same server, granted only if the acting user's roles allow them (spec 4b):
+    # delegated runs ask for the drafting scopes; machine identities never do.
+    optional_scopes: tuple[str, ...] = ()
 
 
 class TokenSource(Protocol):
-    async def token_for(self, scope: str) -> str: ...
+    async def token_for(self, scope: str, optional: tuple[str, ...] = ()) -> str: ...
 
 
 @dataclass
@@ -82,7 +94,8 @@ class ClientCredentialsTokenSource:
     min_validity_seconds: float = 30.0
     _cache: dict[str, tuple[str, float]] = field(default_factory=dict, repr=False)
 
-    async def token_for(self, scope: str) -> str:
+    async def token_for(self, scope: str, optional: tuple[str, ...] = ()) -> str:
+        # Machine identities request their single base scope only.
         cached = self._cache.get(scope)
         if cached and cached[1] > time.monotonic() + self.min_validity_seconds:
             return cached[0]
@@ -136,7 +149,7 @@ class ExchangeTokenSource:
     min_validity_seconds: float = 30.0
     transport: httpx.AsyncBaseTransport | None = field(default=None, repr=False)  # tests only
 
-    async def token_for(self, scope: str) -> str:
+    async def token_for(self, scope: str, optional: tuple[str, ...] = ()) -> str:
         async with httpx.AsyncClient(timeout=self.http_timeout, transport=self.transport) as http:
             response = await http.post(
                 self.token_url,
@@ -145,7 +158,7 @@ class ExchangeTokenSource:
                     "subject_token": self.subject_token,
                     "subject_token_type": ACCESS_TOKEN_TYPE,
                     "requested_token_type": ACCESS_TOKEN_TYPE,
-                    "scope": scope,
+                    "scope": " ".join((scope, *optional)),
                 },
                 auth=(self.client_id, self.client_secret),
             )
@@ -202,7 +215,7 @@ class McpToolbox:
             for spec in servers:
                 inner = AsyncExitStack()
                 try:
-                    token = await tokens.token_for(spec.scope)
+                    token = await tokens.token_for(spec.scope, spec.optional_scopes)
                     http = await inner.enter_async_context(
                         httpx2.AsyncClient(
                             headers={"Authorization": f"Bearer {token}", "x-correlation-id": correlation_id},

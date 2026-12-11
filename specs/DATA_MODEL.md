@@ -187,7 +187,7 @@ Append-only by convention. It is not tamper-proof: an ordinary table can be modi
 |---|---|
 | 2 | `legacy_erp.*` (fictional legacy schema with legacy naming such as `ORDHDR`, `ORDLIN`, `ITMMST`, fixed-width codes and `CHAR` dates), carriers, shipments, shipment_events, decoration methods, price tiers, setup fees |
 | 3 | Done: `agent_runs`, `agent_steps`, `quotes` (above) |
-| 4 | customers, customer_accounts, customer_pricing_agreements, purchase_order_drafts, approval_requests (payload digest, amount, currency, expiry, status), po_executions (idempotency key UNIQUE, status incl. `EXECUTION_UNCERTAIN`), outbox_events, audit_events |
+| 4 | Done in 4b (migration 0006): `customer_assignments` (subject, customer_number, PK both), `purchase_order_drafts` (quote_id UNIQUE, client_reference UNIQUE `PRO-[A-Z2-7]{10}`, status CHECK, content JSONB), `approval_requests` (draft_id UNIQUE, payload + SHA-256 digest, amount, status CHECK, expiry > created, CHECK `decided_by <> requester`, CHECK decided ⇔ APPROVED/REJECTED). Planned in 4c: `po_executions` (UNIQUE approval_id, idempotency key, status incl. `EXECUTION_UNCERTAIN`) |
 | 5 | operational_alerts, background_job_executions, integration_health |
 
 ## Seed data

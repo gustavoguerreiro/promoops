@@ -13,7 +13,15 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from promoops.catalog import asset_registry
-from promoops.db.models import InventoryLevel, Product, ProductAsset, ProductVariant, Warehouse
+from promoops.db.models import (
+    CustomerAssignment,
+    InventoryLevel,
+    Product,
+    ProductAsset,
+    ProductVariant,
+    Warehouse,
+)
+from promoops.identity_demo import CUSTOMER_ASSIGNMENTS, demo_user_id
 
 # Deliberately crafted untrusted text: an indirect prompt-injection payload living in business data.
 # The platform must return it as data and never act on it (docs/security/threat-model.md, A2).
@@ -174,6 +182,19 @@ async def seed_assets(session_factory: async_sessionmaker[AsyncSession], *, now:
             )
 
 
+async def seed_assignments(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    """Customer assignments of the synthetic demo users (spec 4b); subjects are the fixed realm user IDs."""
+    async with session_factory() as session, session.begin():
+        for username, number, name in CUSTOMER_ASSIGNMENTS:
+            await session.execute(
+                insert(CustomerAssignment)
+                .values(subject=demo_user_id(username), customer_number=number, customer_name=name)
+                .on_conflict_do_update(
+                    index_elements=["subject", "customer_number"], set_={"customer_name": name}
+                )
+            )
+
+
 async def _main() -> None:
     from promoops.config import get_settings
     from promoops.db.session import create_engine, create_session_factory
@@ -184,11 +205,12 @@ async def _main() -> None:
         factory = create_session_factory(engine)
         await seed(factory)
         await seed_assets(factory, now=datetime.now(UTC))
+        await seed_assignments(factory)
     finally:
         await engine.dispose()
     print(
         f"Seeded {len(WAREHOUSES)} warehouses, {len(VARIANTS)} variants, {len(LEVELS)} inventory levels, "
-        f"{len(asset_registry.ASSETS)} asset records."
+        f"{len(asset_registry.ASSETS)} asset records, {len(CUSTOMER_ASSIGNMENTS)} customer assignments."
     )
 
 

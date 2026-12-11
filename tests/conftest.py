@@ -202,11 +202,12 @@ async def engine(database_url: str) -> AsyncIterator[AsyncEngine]:
 async def session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     from datetime import UTC, datetime
 
-    from promoops.db.seed import seed, seed_assets
+    from promoops.db.seed import seed, seed_assets, seed_assignments
 
     factory = create_session_factory(engine)
     await seed(factory)
     await seed_assets(factory, now=datetime.now(UTC))
+    await seed_assignments(factory)
     return factory
 
 

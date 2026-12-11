@@ -45,6 +45,14 @@ Every entry below actually happened in this repository, with the evidence named.
 - **What failed:** `ZoneInfo("America/New_York")` raised `ZoneInfoNotFoundError` on Windows, which has no system tz database.
 - **Fix:** depend on `tzdata` in both the application and the simulator.
 
+## D-22: Verifying the document but trusting the index (security, found by the independent reviewer, Phase 4b)
+- **What failed:** drafting replayed each quote's stored evidence to prove the stored quote document was genuine. Then it read the expiry and the currency from the row's *columns*, which nothing verified. Extending one column revived an expired quote all the way to approval.
+- **Fix:**
+  - every value now comes from the verified document, and the indexed columns must agree with it;
+  - the approval's quote expiry comes from content the digest binds;
+  - approval payloads are re-hashed and recomputed from their draft before any decision.
+- **Lesson:** after verifying something, use *only* the verified object. Any value read from beside it re-opens the hole the verification closed.
+
 ## D-21: A spike that proved the wrong thing about token lifetimes (security design, found by the independent reviewer, Phase 4a)
 - **What failed:** the token-exchange spike compared the expiry of a freshly issued user token with the token exchanged from it in the same second. Both expiries matched, and I concluded "exchanged tokens keep the subject token's expiry". I built a rule on it (subject tokens need 150 s left) and documented it as a security property.
 - **What is true:** Keycloak 26.4 issues exchanged tokens with a fresh 5-minute lifespan, bounded by the user's session. The reviewer showed a delegated token still accepted after the user's token had expired.

@@ -48,7 +48,10 @@ class DelegatedAgentRunner:
         @asynccontextmanager
         async def toolbox(correlation_id: str) -> AsyncIterator[Toolbox]:
             async with McpToolbox.connect(
-                s.mcp_servers(), tokens, correlation_id=correlation_id, timeout_seconds=s.mcp_timeout_seconds
+                s.mcp_servers(delegated=True),
+                tokens,
+                correlation_id=correlation_id,
+                timeout_seconds=s.mcp_timeout_seconds,
             ) as box:
                 yield box
 
