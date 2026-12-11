@@ -61,6 +61,13 @@
 - **Multi-scope tokens:** the agent client can mint a token with several scopes (several audiences). MCP servers reject such tokens (exclusive audience); the client itself is not restricted further.
 - **Prompt caching** is requested (automatic caching on a stable tools + system prefix), but cache hit rates have not been measured.
 
+## Identity and delegation (Phase 4a)
+- **Delegated token lifetime:** delegated MCP tokens have a fresh 5-minute lifetime and can outlive the user's access token. Revoking access means ending the user's Keycloak session. Chained re-exchange by the holder of the `promoops-agent` secret is possible within the session (spec 4a §9).
+- **Demo users:** synthetic, sharing one generated password.
+- **Test-only client:** `promoops-e2e-login` enables the password grant. It lives in the same realm file; nothing yet strips it from a deployment realm (Phase 6).
+- **Rate limits:** API agent runs are capped per process (4) and per user (2). There is no time-window rate limit yet (Phase 5).
+- **Browser login:** the PKCE client exists, but no UI uses it until Phase 5.
+
 ## Testing
 - Tests that need PostgreSQL are skipped with an explicit reason if Docker is unavailable.
 - JWKS fetching is replaced by an in-memory transport in the unit, contract and API suites. Real Keycloak JWKS is covered only by `make test-e2e`.

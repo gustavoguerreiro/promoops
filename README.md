@@ -125,7 +125,7 @@ Latest recorded results are in [PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 | 1 | Secure MCP vertical slice | Done, independently reviewed by AI reviewers; human review pending |
 | 2 | 2a SOAP legacy ERP + orders-mcp; 2b REST carrier + logistics-mcp; 2c GraphQL catalog + catalog-mcp; 2d S3-compatible assets | Done; each slice reviewed by an AI reviewer |
 | 3 | Agent orchestration (Anthropic + deterministic scripted provider), budgets, cost tracking, deterministic quotes | Done; reviewed by an AI reviewer; live Claude run pending approval |
-| 4 | Browser SSO, delegation, PO drafts → human approval → idempotent execution | Specified |
+| 4 | Browser SSO, delegation, PO drafts → human approval → idempotent execution | 4a (identities, role-gated scopes, delegated agent runs) done and AI-reviewed; 4b/4c in progress |
 | 5 | Celery/Redis jobs, alerts, React dashboard | Planned |
 | 6 | Helm, Kind, GitHub Actions, Argo CD, Terraform (validated, never applied) | Planned |
 | 7 | Hardening, performance, demo and interview prep | Planned |

@@ -103,6 +103,64 @@ class ClientCredentialsTokenSource:
         return token
 
 
+TOKEN_EXCHANGE_GRANT = "urn:ietf:params:oauth:grant-type:token-exchange"  # noqa: S105 - a URN
+ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"  # noqa: S105 - a URN, not a secret
+
+
+class ScopeNotGrantedError(Exception):
+    """The identity server did not grant the requested scope: the acting user's roles do not allow it."""
+
+    reason = "NOT_PERMITTED_FOR_USER"
+
+
+class TokenLifetimeError(Exception):
+    """The delegated token would expire before the run's deadline. Keycloak 26.4 issues exchanged tokens
+    with a fresh lifespan (review R4a-01), so this guards against a realm lifespan change."""
+
+    reason = "TOKEN_EXPIRES_TOO_SOON"
+
+
+@dataclass
+class ExchangeTokenSource:
+    """RFC 8693 standard token exchange (spec 4a, FR-4a-5): one delegated token per scope, for the user who
+    owns `subject_token`. Keycloak grants a scope only if the *user's* roles allow it, so the agent can
+    never exceed the user. The subject token goes only to the token endpoint, never to a resource server.
+    Exchanged tokens get a fresh lifespan bounded by the user's SSO session, not by the subject token.
+    """
+
+    token_url: str
+    client_id: str
+    client_secret: str = field(repr=False)
+    subject_token: str = field(repr=False)
+    http_timeout: float = 10.0
+    min_validity_seconds: float = 30.0
+    transport: httpx.AsyncBaseTransport | None = field(default=None, repr=False)  # tests only
+
+    async def token_for(self, scope: str) -> str:
+        async with httpx.AsyncClient(timeout=self.http_timeout, transport=self.transport) as http:
+            response = await http.post(
+                self.token_url,
+                data={
+                    "grant_type": TOKEN_EXCHANGE_GRANT,
+                    "subject_token": self.subject_token,
+                    "subject_token_type": ACCESS_TOKEN_TYPE,
+                    "requested_token_type": ACCESS_TOKEN_TYPE,
+                    "scope": scope,
+                },
+                auth=(self.client_id, self.client_secret),
+            )
+        response.raise_for_status()
+        body = response.json()
+        token, expires_in, granted = body.get("access_token"), body.get("expires_in"), body.get("scope", "")
+        if not isinstance(token, str) or not isinstance(expires_in, int) or not isinstance(granted, str):
+            raise ValueError("token endpoint returned an unexpected body")
+        if scope not in granted.split():
+            raise ScopeNotGrantedError(scope)
+        if expires_in <= self.min_validity_seconds:
+            raise TokenLifetimeError(scope)
+        return token
+
+
 @dataclass
 class _Server:
     spec: McpServerSpec
@@ -157,7 +215,13 @@ class McpToolbox:
                     listed = (await client.list_tools()).tools
                 except Exception as exc:  # noqa: BLE001 - a down server must not abort the run (spec 3 §8)
                     await _close_quietly(inner)
-                    unavailable[spec.name] = type(exc).__name__
+                    # Only our own exceptions carry a reason code; anything else is reported by type name,
+                    # never by free text, because it reaches the model and the DB (review R4a-04).
+                    unavailable[spec.name] = (
+                        exc.reason
+                        if isinstance(exc, ScopeNotGrantedError | TokenLifetimeError)
+                        else type(exc).__name__
+                    )
                     logger.warning(
                         "mcp_server_unavailable", extra={"server": spec.name, "error": type(exc).__name__}
                     )

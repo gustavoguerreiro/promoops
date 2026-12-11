@@ -39,7 +39,7 @@ Authenticated employee (any role); compromised or malicious employee; external a
 | D1 | Oversized or abusive requests | Client → MCP/API | 4 MiB body limit, bounded list sizes and quantities, statement timeout, tool deadline | [P1] partial; rate limiting [P5] |
 | D2 | Unbounded agent loops and token spend | Agent | Per-run budgets: model turns, tool calls (all-or-nothing per turn), output tokens per turn, total tokens, estimated cost (unpriced models at the highest known rate) and wall-clock; tool results capped at 64 KiB | [P3] |
 | D3 | JWKS refresh storm (unknown `kid` flood) | MCP → IdP | Minimum refresh interval; cache TTL | [P1] |
-| E1 | Agent invokes a tool its user may not use | Agent → MCP | The token carries the user's delegated scopes (token exchange); the server enforces them; tool filtering is only a convenience | [P1] machine identity, [P4] delegation |
+| E1 | Agent invokes a tool its user may not use | Agent → MCP | RFC 8693 exchange with role-gated client scopes: delegated tokens carry only what the user's roles allow; the server enforces them; tool filtering is only a convenience. Residual: chained re-exchange by the holder of the agent secret, within the user's session and roles | [P4a] |
 | E2 | Agent approves its own PO | Agent → API | No approval MCP tool; `orders:approve` never granted to agent clients; approver ≠ requester check | [P4] |
 | E3 | Duplicate or replayed execution | orders-mcp → ERP | Unique idempotency key; atomic state claim; `EXECUTION_UNCERTAIN` + reconciliation instead of blind retry | [P4] |
 

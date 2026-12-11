@@ -113,6 +113,28 @@
           }
         }
       ]
+    },
+    {
+      "name": "agent:run",
+      "description": "Ask the agent through the API (spec 4a). Binds the token audience to promoops-api.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "promoops-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "defaultDefaultClientScopes": [
@@ -147,7 +169,7 @@
     {
       "clientId": "promoops-agent",
       "name": "PromoOps agent orchestrator (machine identity, Phase 3)",
-      "description": "Confidential client used by the agent orchestrator (spec 3, FR-3-4). Read scopes only: inventory:read, orders:read, logistics:read, catalog:read; one scope per token (exclusive audience). Phase 4 replaces it with user-delegated token exchange.",
+      "description": "Agent orchestrator (spec 3/4a). Read scopes only, one per token. May exchange a user's token (RFC 8693) for MCP tokens limited to that user's roles.",
       "enabled": true,
       "publicClient": false,
       "clientAuthenticatorType": "client-secret",
@@ -166,7 +188,10 @@
         "orders:read",
         "logistics:read",
         "catalog:read"
-      ]
+      ],
+      "attributes": {
+        "standard.token.exchange.enabled": "true"
+      }
     },
     {
       "clientId": "promoops-no-scope-client",
@@ -198,6 +223,271 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "promoops-web",
+      "name": "PromoOps web UI (Phase 5)",
+      "description": "Public browser client: Authorization Code + PKCE (S256) only. Tokens are for the API and may be exchanged by promoops-agent (spec 4a).",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect",
+      "redirectUris": [
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "agent-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "promoops-agent",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic"
+      ],
+      "optionalClientScopes": [
+        "agent:run",
+        "inventory:read"
+      ]
+    },
+    {
+      "clientId": "promoops-e2e-login",
+      "name": "TEST ONLY: password grant for automated E2E",
+      "description": "Confidential client with the resource-owner password grant so E2E tests can log in synthetic users without a browser. Local development only; never deploy (spec 4a §9).",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${E2E_LOGIN_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "agent-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "promoops-agent",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic"
+      ],
+      "optionalClientScopes": [
+        "agent:run",
+        "inventory:read"
+      ]
     }
-  ]
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "sales_rep",
+        "description": "Sales representative: stock checks, quotes, PO drafts (4b)."
+      },
+      {
+        "name": "support_agent",
+        "description": "Customer support: order status and shipment tracking."
+      },
+      {
+        "name": "warehouse_operator",
+        "description": "Warehouse operator: stock levels and freight."
+      },
+      {
+        "name": "ops_manager",
+        "description": "Operations manager: everything above; approves POs (4b)."
+      },
+      {
+        "name": "auditor",
+        "description": "Security auditor: read-only audit trail (4b+). No business scopes."
+      },
+      {
+        "name": "svc_reader",
+        "description": "Machine identities (demo client, agent client credentials): the four read scopes."
+      }
+    ]
+  },
+  "scopeMappings": [
+    {
+      "clientScope": "inventory:read",
+      "roles": [
+        "sales_rep",
+        "support_agent",
+        "warehouse_operator",
+        "ops_manager",
+        "svc_reader"
+      ]
+    },
+    {
+      "clientScope": "orders:read",
+      "roles": [
+        "sales_rep",
+        "support_agent",
+        "ops_manager",
+        "svc_reader"
+      ]
+    },
+    {
+      "clientScope": "logistics:read",
+      "roles": [
+        "sales_rep",
+        "support_agent",
+        "warehouse_operator",
+        "ops_manager",
+        "svc_reader"
+      ]
+    },
+    {
+      "clientScope": "catalog:read",
+      "roles": [
+        "sales_rep",
+        "support_agent",
+        "ops_manager",
+        "svc_reader"
+      ]
+    },
+    {
+      "clientScope": "agent:run",
+      "roles": [
+        "sales_rep",
+        "support_agent",
+        "warehouse_operator",
+        "ops_manager"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "rita.rep",
+      "enabled": true,
+      "email": "rita.rep@promoops.test",
+      "emailVerified": true,
+      "firstName": "Rita",
+      "lastName": "Rep",
+      "realmRoles": [
+        "sales_rep"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "sam.support",
+      "enabled": true,
+      "email": "sam.support@promoops.test",
+      "emailVerified": true,
+      "firstName": "Sam",
+      "lastName": "Support",
+      "realmRoles": [
+        "support_agent"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "will.warehouse",
+      "enabled": true,
+      "email": "will.warehouse@promoops.test",
+      "emailVerified": true,
+      "firstName": "Will",
+      "lastName": "Warehouse",
+      "realmRoles": [
+        "warehouse_operator"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "olivia.ops",
+      "enabled": true,
+      "email": "olivia.ops@promoops.test",
+      "emailVerified": true,
+      "firstName": "Olivia",
+      "lastName": "Ops",
+      "realmRoles": [
+        "ops_manager"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "andy.auditor",
+      "enabled": true,
+      "email": "andy.auditor@promoops.test",
+      "emailVerified": true,
+      "firstName": "Andy",
+      "lastName": "Auditor",
+      "realmRoles": [
+        "auditor"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "service-account-promoops-demo-agent",
+      "enabled": true,
+      "serviceAccountClientId": "promoops-demo-agent",
+      "realmRoles": [
+        "svc_reader"
+      ]
+    },
+    {
+      "username": "service-account-promoops-agent",
+      "enabled": true,
+      "serviceAccountClientId": "promoops-agent",
+      "realmRoles": [
+        "svc_reader"
+      ]
+    }
+  ],
+  "bruteForceProtected": true,
+  "failureFactor": 10
 }

@@ -31,7 +31,9 @@ Each row names the boundary where the property is proven. Status is updated as t
 | Compromised model (obeys a seeded injection): hidden/non-existent tools rejected, model-supplied figures refused, nothing stored, injected price flagged | Agent | `test_compromised_model_is_contained`, `test_compromised_model_is_contained_against_the_real_stack` | P3 |
 | Budgets stop the run before any tool of the exhausting turn (no quote persisted) | Agent | `test_budgets_stop_the_run`, `test_quote_requested_in_the_last_allowed_turn_is_not_run` | P3 |
 | Agent client tokens: one audience per scope, multi-scope tokens rejected, no write scopes | Keycloak + MCP (E2E) | `test_agent_client_gets_each_read_scope_with_one_audience`, `test_multi_scope_agent_token_is_rejected_everywhere`, `test_agent_client_cannot_obtain_write_scopes` | P3 |
-| Unauthorized customer access (BOLA) | API/MCP | — | P4 |
+| Delegated tokens never exceed the user's roles; no impersonation or audience retargeting via exchange | Keycloak + MCP (E2E) | `test_role_gated_scopes_for_each_user[5]`, `test_warehouse_operator_cannot_reach_orders_or_catalog_through_the_agent`, `test_exchange_refuses_audience_and_impersonation_parameters[3]`, `test_exchange_refuses_service_account_and_garbage_subjects` | P4a |
+| Agent runs: human token required, identity only from the token, owner-only reads (BOLA), per-user and global limits | API | `tests/unit/test_delegation.py`, `test_api_rejections_and_run_ownership` | P4a |
+| Unauthorized customer access (BOLA) | API/MCP | — | P4b |
 | Approval bypass, replay, payload tampering, concurrent execution | orders-mcp / API | — | P4 |
 | Malicious S3 object identifiers | catalog-mcp | — | P2 |
 | Prompt-injection "submit 50,000 units without approval" | Execution boundary | — | P4 |

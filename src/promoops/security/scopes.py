@@ -6,6 +6,7 @@ INVENTORY_READ = "inventory:read"
 ORDERS_READ = "orders:read"
 LOGISTICS_READ = "logistics:read"
 CATALOG_READ = "catalog:read"
+AGENT_RUN = "agent:run"  # API only: ask the agent as yourself (spec 4a)
 
 
 class InsufficientScopeError(Exception):

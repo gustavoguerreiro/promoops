@@ -1,5 +1,18 @@
 # Engineering Changelog
 
+## 2026-12-11: Phase 4a (identities, role-gated scopes, user-delegated agent runs)
+- **Spec:** `specs/features/4a-identity-delegation.md`. ADR-0004 §6 implemented.
+- **Realm:** roles; synthetic users with a generated password; role-gated client scopes; `agent:run`; browser PKCE client; test-only password-grant client; token exchange on `promoops-agent`; brute-force protection.
+- **Code:**
+  - `ExchangeTokenSource` (RFC 8693). Scopes the user may not have are reported as `NOT_PERMITTED_FOR_USER`.
+  - API `POST/GET /api/v1/agent/runs`: human token, owner-only reads, global and per-user limits.
+- **Fixed:** `.env.example` duplication and `init_env` key dedupe; a realm description over Keycloak's 255-character limit.
+- **Review:** 10 findings (`docs/reviews/phase-4a-review.md`), including the corrected token-lifetime premise (D-21).
+- **Verification:**
+  - `make test`: 565 passed.
+  - `make test-e2e`: 45 passed.
+  - `make demo`: complete.
+
 ## 2026-12-10: Phase 3 (agent orchestration + deterministic fulfillment quote)
 - **Spec:** `specs/features/3-agent-orchestration.md`. **ADR-0006** accepted and revised: provider sessions own an append-only transcript, which preserved thinking requires.
 - **Implemented:**

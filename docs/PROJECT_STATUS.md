@@ -3,9 +3,10 @@
 Last updated: 2026-12-10.
 
 ## Current phase
-**Phase 3 complete** (agent orchestration + deterministic fulfillment quote). **Locally verified and Independently reviewed** (`docs/reviews/phase-3-review.md`), and committed.
-- **Next: Phase 4:** human SSO (Auth Code + PKCE), user-delegated tokens, PO draft from a quote, approval bound to a payload digest, idempotent execution with reconciliation.
-- Human review is pending for everything.
+**Phase 4 in progress.**
+- **4a, identity and delegation:** Locally verified, Independently reviewed (`docs/reviews/phase-4a-review.md`), and committed.
+- **Next: 4b:** PO drafts from quotes and human approvals bound to a payload digest.
+- Phases 1–3 are complete. Human review is pending for everything.
 
 ## Completed capabilities
 - **MCP servers (14 tools in total):**
@@ -26,18 +27,29 @@ Last updated: 2026-12-10.
 - **Data:** migrations 0001–0005; deterministic seeds for the app DB, the ERP and object storage.
 - **Stack:** 12-service compose stack, hardened. Keycloak realm with four resource scopes and three clients. Demo steps 1–25.
 
-## Latest verified results (2026-12-10, Windows 11, Docker Desktop, Python 3.13.0)
+## Latest verified results (2026-12-11, Windows 11, Docker Desktop, Python 3.13.0)
 | Check | Result |
 |---|---|
-| `make lint` / `make typecheck` | clean / clean (93 files) |
-| `make test` | **549 passed**, 33 deselected (E2E + live), coverage 86% |
-| `make clean && make up && make seed` | fresh install with Phase 3 changes: 12 services healthy (re-run with `make up` after the review fixes) |
-| `make test-e2e` | **32 passed** (real Keycloak tokens, real containers) |
-| `make demo` | complete, steps 1–25 (including the agent primary scenario and the compromised-model containment) |
-| `pytest -m live_llm` | **not run**: paid; needs Gustavo's explicit approval |
+| `make lint` / `make typecheck` | clean / clean |
+| `make test` | **565 passed**, 46 deselected (E2E + live), coverage 86% |
+| `make up` | 12 services healthy (Keycloak re-imported from the realm file) |
+| `make test-e2e` | **45 passed** (real users, token exchange, API container) |
+| `make demo` | complete, steps 1–25 |
+| `pytest -m live_llm` | **not run**: paid; Gustavo declined for now (2026-12-11) |
 
 ## In progress
-Phase 4: spec being written (`specs/features/4-...`). Nothing implemented yet.
+- **Phase 4 slices:** 4a is done. Next:
+  - **4b. PO drafts and approvals:**
+    - migration 0006 (`purchase_order_drafts`, `approval_requests`, `customer_assignments`);
+    - orders-mcp `create_purchase_order_draft(quote_id, customer_number)` [`orders:draft`: quote owner and an assigned customer only; quote recomputed from stored evidence (R3-12)];
+    - `submit_purchase_order_for_approval(draft_id)` [`orders:request_approval`, canonical payload + SHA-256];
+    - API approve/reject [`orders:approve`, human token, approver ≠ requester, atomic `UPDATE ... WHERE status='PENDING'`];
+    - new role-gated scopes in the realm.
+  - **4c. Execution:**
+    - ERP WSDL and simulator `SubmitPurchaseOrder` + `FindOrderByClientReference`, idempotent by client reference, with a commit-then-timeout trigger;
+    - orders-mcp `submit_approved_purchase_order(approval_id, idempotency_key)` [`orders:execute`, digest recomputed; `po_executions UNIQUE(approval_id)`; `EXECUTION_UNCERTAIN`];
+    - reconciliation job (ADR-0005).
+- **Resume here:** write `specs/features/4b-drafts-approvals.md`, then implement 4b.
 
 ## Remaining tasks (next phases)
 - Phase 4: browser SSO, token exchange, PO drafts, approvals, idempotent execution, reconciliation, `audit_events`, least-privilege DB roles.

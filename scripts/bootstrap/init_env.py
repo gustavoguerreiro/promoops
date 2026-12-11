@@ -20,8 +20,12 @@ def main() -> int:
         key = line.split("=", 1)[0] if "=" in line and not line.startswith("#") else None
         if existing and (key is None or key in present):
             continue
+        if key is not None and key in present:
+            continue  # a key repeated in the template is generated once
         if line.endswith("=__GENERATE__"):
             line = line.replace("__GENERATE__", secrets.token_urlsafe(24))
+        if key is not None:
+            present.add(key)
         added.append(line)
     if existing and not added:
         print(".env is up to date; leaving it unchanged.")

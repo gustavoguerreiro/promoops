@@ -17,6 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from promoops.api.agent_routes import AgentRunner, AgentRunReader, register_agent_routes
 from promoops.config import Settings
 from promoops.http_middleware import CorrelationIdMiddleware
 from promoops.inventory.schemas import StockAvailabilityQuery, StockAvailabilityResult
@@ -64,6 +65,8 @@ def create_api_app(
     *,
     session_factory: async_sessionmaker[AsyncSession],
     validator: JwtValidator,
+    agent_runner: AgentRunner | None = None,
+    agent_reader: AgentRunReader | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="PromoOps API",
@@ -144,6 +147,11 @@ def create_api_app(
             raise ProblemError(409, exc.code, exc.message) from None
         except InventoryError as exc:
             raise ProblemError(404, exc.code, exc.message) from None
+
+    if agent_runner is not None and agent_reader is not None:
+        register_agent_routes(
+            app, scoped=scoped, problem=ProblemError, runner=agent_runner, reader=agent_reader
+        )
 
     app.add_middleware(CorrelationIdMiddleware)
     return app

@@ -59,8 +59,8 @@ def run_context(*, business_date: str, unavailable: dict[str, str]) -> str:
     lines = [f"Today's business date (America/New_York): {business_date}."]
     if unavailable:
         lines.append(
-            "These systems are unavailable right now; their tools are missing: "
-            + ", ".join(sorted(unavailable))
-            + "."
+            "These systems are unavailable for this request; their tools are missing: "
+            + ", ".join(f"{name} ({reason})" for name, reason in sorted(unavailable.items()))
+            + ". NOT_PERMITTED_FOR_USER means the user's role does not allow that system: say so plainly."
         )
     return "\n".join(lines)

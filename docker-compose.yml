@@ -40,6 +40,8 @@ services:
       DEMO_AGENT_CLIENT_SECRET: ${DEMO_AGENT_CLIENT_SECRET:?run make bootstrap}
       DEMO_NOSCOPE_CLIENT_SECRET: ${DEMO_NOSCOPE_CLIENT_SECRET:?run make bootstrap}
       AGENT_CLIENT_SECRET: ${AGENT_CLIENT_SECRET:?run make bootstrap}
+      E2E_LOGIN_CLIENT_SECRET: ${E2E_LOGIN_CLIENT_SECRET:?run make bootstrap}
+      DEMO_USERS_PASSWORD: ${DEMO_USERS_PASSWORD:?run make bootstrap}
       PROMOOPS_INVENTORY_MCP_RESOURCE: http://localhost:8101/mcp
       PROMOOPS_ORDERS_MCP_RESOURCE: http://localhost:8102/mcp
       PROMOOPS_LOGISTICS_MCP_RESOURCE: http://localhost:8103/mcp
@@ -75,7 +77,8 @@ services:
     environment:
       <<: *promoops-env
       PROMOOPS_PORT: "8101"
-      PROMOOPS_INVENTORY_MCP_ALLOWED_HOSTS: '["localhost:8101","127.0.0.1:8101"]'
+      # Service name added for the API's delegated agent runs (spec 4a); exact values only.
+      PROMOOPS_INVENTORY_MCP_ALLOWED_HOSTS: '["localhost:8101","127.0.0.1:8101","inventory-mcp:8101"]'
       PROMOOPS_INVENTORY_MCP_ALLOWED_ORIGINS: '["http://localhost:8101","http://127.0.0.1:8101"]'
     ports: ["127.0.0.1:8101:8101"]
     read_only: true
@@ -92,7 +95,8 @@ services:
     environment:
       <<: *promoops-env
       PROMOOPS_PORT: "8102"
-      PROMOOPS_ORDERS_MCP_ALLOWED_HOSTS: '["localhost:8102","127.0.0.1:8102"]'
+      # Service name added for the API's delegated agent runs (spec 4a); exact values only.
+      PROMOOPS_ORDERS_MCP_ALLOWED_HOSTS: '["localhost:8102","127.0.0.1:8102","orders-mcp:8102"]'
       PROMOOPS_ORDERS_MCP_ALLOWED_ORIGINS: '["http://localhost:8102","http://127.0.0.1:8102"]'
       PROMOOPS_ERP_ENDPOINT_URL: http://legacy-erp:8201/erp/OrderService
       PROMOOPS_ERP_WSDL_PATH: /app/contracts/legacy-erp/LegacyErpOrderService.wsdl
@@ -114,7 +118,8 @@ services:
     environment:
       <<: *promoops-env
       PROMOOPS_PORT: "8103"
-      PROMOOPS_LOGISTICS_MCP_ALLOWED_HOSTS: '["localhost:8103","127.0.0.1:8103"]'
+      # Service name added for the API's delegated agent runs (spec 4a); exact values only.
+      PROMOOPS_LOGISTICS_MCP_ALLOWED_HOSTS: '["localhost:8103","127.0.0.1:8103","logistics-mcp:8103"]'
       PROMOOPS_LOGISTICS_MCP_ALLOWED_ORIGINS: '["http://localhost:8103","http://127.0.0.1:8103"]'
       PROMOOPS_CARRIER_BASE_URL: http://carrier-sim:8202
       PROMOOPS_CARRIER_API_KEY: ${CARRIER_API_KEY:?run make bootstrap}
@@ -134,7 +139,8 @@ services:
     environment:
       <<: *promoops-env
       PROMOOPS_PORT: "8104"
-      PROMOOPS_CATALOG_MCP_ALLOWED_HOSTS: '["localhost:8104","127.0.0.1:8104"]'
+      # Service name added for the API's delegated agent runs (spec 4a); exact values only.
+      PROMOOPS_CATALOG_MCP_ALLOWED_HOSTS: '["localhost:8104","127.0.0.1:8104","catalog-mcp:8104"]'
       PROMOOPS_CATALOG_MCP_ALLOWED_ORIGINS: '["http://localhost:8104","http://127.0.0.1:8104"]'
       PROMOOPS_CATALOG_GRAPHQL_URL: http://catalog-sim:8203/graphql
       PROMOOPS_CATALOG_API_KEY: ${CATALOG_API_KEY:?run make bootstrap}
@@ -268,6 +274,14 @@ services:
     environment:
       <<: *promoops-env
       PROMOOPS_PORT: "8000"
+      # Delegated agent runs (spec 4a): the API acts for the caller through promoops-agent token exchange.
+      AGENT_CLIENT_SECRET: ${AGENT_CLIENT_SECRET:?run make bootstrap}
+      PROMOOPS_AGENT_TOKEN_URL: http://keycloak:8080/realms/promoops/protocol/openid-connect/token
+      PROMOOPS_AGENT_INVENTORY_MCP_URL: http://inventory-mcp:8101/mcp
+      PROMOOPS_AGENT_ORDERS_MCP_URL: http://orders-mcp:8102/mcp
+      PROMOOPS_AGENT_LOGISTICS_MCP_URL: http://logistics-mcp:8103/mcp
+      PROMOOPS_AGENT_CATALOG_MCP_URL: http://catalog-mcp:8104/mcp
+      PROMOOPS_AGENT_TIMEOUT_SECONDS: "120"
     ports: ["127.0.0.1:8000:8000"]
     read_only: true
     cap_drop: [ALL]

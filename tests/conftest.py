@@ -106,6 +106,7 @@ def make_token(rsa_key: rsa.RSAPrivateKey) -> TokenFactory:
         algorithm: str = "RS256",
         drop: tuple[str, ...] = (),
         token_type: str = "Bearer",  # noqa: S107
+        azp: str = "promoops-demo-agent",
     ) -> str:
         now = int(time.time())
         claims: dict[str, Any] = {
@@ -114,7 +115,7 @@ def make_token(rsa_key: rsa.RSAPrivateKey) -> TokenFactory:
             "aud": audience,
             "iat": now,
             "exp": now + expires_in,
-            "azp": "promoops-demo-agent",
+            "azp": azp,
             "scope": scope,
             "jti": str(uuid.uuid4()),
             "typ": token_type,

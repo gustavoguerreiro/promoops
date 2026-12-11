@@ -1,11 +1,16 @@
 """Entrypoint: ``python -m promoops.api`` (or ``promoops-api``)."""
 
 import asyncio
+import logging
 import os
 
 import httpx
 import uvicorn
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from promoops.agent.__main__ import build_provider
+from promoops.agent.config import AgentSettings
+from promoops.agent.delegation import DelegatedAgentRunner, SqlRunReader
 from promoops.api.app import create_api_app
 from promoops.config import get_settings
 from promoops.db.session import create_engine, create_session_factory
@@ -33,7 +38,11 @@ async def serve() -> None:
             ),
             leeway_seconds=settings.jwt_leeway_seconds,
         )
-        app = create_api_app(settings, session_factory=create_session_factory(engine), validator=validator)
+        sessions = create_session_factory(engine)
+        runner, reader = await _agent(sessions)
+        app = create_api_app(
+            settings, session_factory=sessions, validator=validator, agent_runner=runner, agent_reader=reader
+        )
         config = uvicorn.Config(
             app,
             host=os.environ.get("PROMOOPS_BIND_HOST", "127.0.0.1"),
@@ -46,6 +55,20 @@ async def serve() -> None:
             await uvicorn.Server(config).serve()
         finally:
             await engine.dispose()
+
+
+async def _agent(
+    sessions: async_sessionmaker[AsyncSession],
+) -> tuple[DelegatedAgentRunner | None, SqlRunReader | None]:
+    """Delegated agent runs (spec 4a) are enabled when the agent client secret is configured."""
+    agent_settings = AgentSettings()
+    if not agent_settings.client_secret.get_secret_value():
+        logging.getLogger(__name__).warning(
+            "agent_routes_disabled", extra={"reason": "no AGENT_CLIENT_SECRET"}
+        )
+        return None, None
+    provider = await build_provider(agent_settings, None)  # anthropic mode fails fast here (ADR-0006)
+    return DelegatedAgentRunner(agent_settings, sessions, provider), SqlRunReader(sessions)
 
 
 def main() -> None:
