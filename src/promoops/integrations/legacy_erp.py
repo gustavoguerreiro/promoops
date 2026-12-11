@@ -10,10 +10,11 @@ import logging
 import random
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -70,6 +71,48 @@ class ErpTimeoutError(ErpError):
 
 class ErpBadResponseError(ErpError):
     code = "ERP_BAD_RESPONSE"
+
+
+SubmitOutcome = Literal["ACCEPTED", "DUPLICATE", "REJECTED", "CONFLICT", "NOT_SENT", "UNCERTAIN"]
+# In-band codes that are definitive business rejections: the ERP created nothing (review R4c-02).
+ERP_BUSINESS_REJECTIONS = frozenset({100, 210, 220})
+ERP_REFERENCE_CONFLICT = 230
+
+
+@dataclass(frozen=True)
+class ErpSubmitLine:
+    item_number: str
+    description: str
+    quantity: int
+    extended_amount: Decimal
+
+
+@dataclass(frozen=True)
+class ErpSubmitOrder:
+    client_reference: str
+    customer_number: str
+    currency: str
+    requested_in_hands_date: date
+    lines: tuple[ErpSubmitLine, ...]
+    order_total: Decimal
+
+
+@dataclass(frozen=True)
+class ErpSubmitResult:
+    """What we can *know* after one send (spec 4c, FR-4c-4). UNCERTAIN means: the ERP may have committed."""
+
+    outcome: SubmitOutcome
+    purchase_order_number: str | None = None  # "PO-<n>"
+    factory_order_number: str | None = None
+    order_total: Decimal | None = None
+    error_code: str | None = None
+
+
+@dataclass(frozen=True)
+class ErpOrderReference:
+    purchase_order_number: str
+    factory_order_number: str
+    order_total: Decimal
 
 
 class BoundedAsyncTransport(AsyncTransport):  # zeep is untyped (ignore_missing_imports)
@@ -299,6 +342,93 @@ class LegacyErpClient:
             )
         except (AttributeError, TypeError, ValueError, ArithmeticError):
             raise ErpBadResponseError("The ERP response is missing required purchase order data.") from None
+
+    async def submit_purchase_order(self, order: ErpSubmitOrder) -> ErpSubmitResult:
+        """Exactly one send, no retry (spec 4c): only a refused connection proves nothing was sent; every
+        other failure after the request may have left an order in the ERP and is reported as UNCERTAIN."""
+        params = {
+            "clientReference": order.client_reference,
+            "customerNumber": order.customer_number,
+            "currency": order.currency,
+            "requestedInHandsDate": order.requested_in_hands_date,
+            "LineItemArray": {
+                "LineItem": [
+                    {"lineNumber": n, "itemNumber": line.item_number, "description": line.description[:40],
+                     "quantity": line.quantity, "extendedAmount": line.extended_amount}
+                    for n, line in enumerate(order.lines, start=1)
+                ]
+            },
+            "orderTotal": order.order_total,
+        }  # fmt: skip
+        method = self._service.SubmitPurchaseOrder
+        started = time.perf_counter()
+        try:
+            async with asyncio.timeout(self._timeout):
+                response = await method(
+                    wsVersion=WS_VERSION,
+                    id=self._username,
+                    password=self._password.get_secret_value(),
+                    **params,
+                )
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            result = ErpSubmitResult("NOT_SENT", error_code="ERP_UNAVAILABLE")
+        except (TimeoutError, httpx.TimeoutException):
+            result = ErpSubmitResult("UNCERTAIN", error_code="ERP_TIMEOUT")
+        except zeep_exc.Fault:
+            result = ErpSubmitResult("UNCERTAIN", error_code="ERP_FAULT")
+        except zeep_exc.TransportError as exc:
+            code = "ERP_HTTP_5XX" if exc.status_code >= 500 else "ERP_HTTP_ERROR"
+            result = ErpSubmitResult("UNCERTAIN", error_code=code)
+        except Exception:  # noqa: BLE001 - any failure after sending is ambiguous by definition
+            result = ErpSubmitResult("UNCERTAIN", error_code="ERP_BAD_RESPONSE")
+        else:
+            result = self._submit_result(response)
+        logger.info(
+            "erp_submit",
+            extra={"outcome": result.outcome, "error_code": result.error_code,
+                   "duration_ms": round((time.perf_counter() - started) * 1000, 1)},
+        )  # fmt: skip
+        return result
+
+    def _submit_result(self, response: Any) -> ErpSubmitResult:
+        error = getattr(response, "ErrorMessage", None)
+        if error is not None:
+            code = int(error.code)
+            if code == ERP_AUTH_FAILED:
+                # Our credential is wrong: nothing was created and a retry after fixing it is safe.
+                logger.error("erp_authentication_failed")
+                return ErpSubmitResult("NOT_SENT", error_code="ERP_AUTH_FAILED")
+            if code == ERP_REFERENCE_CONFLICT:
+                return ErpSubmitResult("CONFLICT", error_code="ERP_REFERENCE_CONFLICT")
+            if code in ERP_BUSINESS_REJECTIONS:
+                return ErpSubmitResult("REJECTED", error_code=f"ERP_REJECTED_{code}")
+            return ErpSubmitResult("UNCERTAIN", error_code=f"ERP_UNKNOWN_ERROR_{code}")
+        try:
+            total = _price(response.orderTotal)
+            return ErpSubmitResult(
+                "DUPLICATE" if bool(response.duplicate) else "ACCEPTED",
+                purchase_order_number=from_erp_po_number(response.purchaseOrderNumber),
+                factory_order_number=str(response.factoryOrderNumber),
+                order_total=total,
+            )
+        except (AttributeError, TypeError, ValueError, ArithmeticError):
+            # The ERP answered something we cannot interpret: it may still have created the order.
+            return ErpSubmitResult("UNCERTAIN", error_code="ERP_BAD_RESPONSE")
+
+    async def find_order_by_client_reference(self, client_reference: str) -> ErpOrderReference | None:
+        """Read-only lookup for reconciliation; normal retry policy applies."""
+        response = await self._call("FindOrderByClientReference", clientReference=client_reference)
+        self._check_inband_error(response, subject="Client reference")
+        try:
+            if not bool(response.found):
+                return None
+            return ErpOrderReference(
+                purchase_order_number=from_erp_po_number(response.purchaseOrderNumber),
+                factory_order_number=str(response.factoryOrderNumber),
+                order_total=_price(response.orderTotal),
+            )
+        except (AttributeError, TypeError, ValueError, ArithmeticError):
+            raise ErpBadResponseError("The ERP lookup response is invalid.") from None
 
     async def get_open_orders_page(
         self, page_number: int, page_size: int

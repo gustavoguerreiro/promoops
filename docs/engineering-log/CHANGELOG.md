@@ -1,5 +1,22 @@
 # Engineering Changelog
 
+## 2026-12-11: Phase 4c (idempotent ERP execution and reconciliation); Phase 4 complete
+- **Spec:** `specs/features/4c-execution-reconciliation.md`. ADR-0005 implemented end to end.
+- **Implemented:**
+  - WSDL and simulator `SubmitPurchaseOrder` (idempotent by client reference; credit-hold and commit-then-hang fixtures) and `FindOrderByClientReference`;
+  - adapter with single-send semantics;
+  - migration 0007 (`po_executions`);
+  - claim-before-send execution service with outcome mapping, and a guarded reconciler;
+  - orders-mcp `submit_approved_purchase_order` / `get_purchase_order_execution`;
+  - `make reconcile`; a scripted execution scenario.
+- **Found against the simulator:** the ERP's 4-decimal unit prices lose cents on multi-unit charges, so charges are sent as one unit.
+- **Review:** 11 findings (`docs/reviews/phase-4c-review.md`), including the reconciler ABA race (D-23).
+- **Verification:**
+  - `make test`: 611 passed.
+  - Fresh install.
+  - `make test-e2e`: 53 passed.
+  - `make demo`: complete.
+
 ## 2026-12-11: Phase 4b (PO drafts and human approval bound to a payload digest)
 - **Spec:** `specs/features/4b-drafts-approvals.md`. ADR-0005 implemented on the approval side.
 - **Implemented:**

@@ -16,6 +16,9 @@ DEMO_USERS = ("rita.rep", "sam.support", "will.warehouse", "olivia.ops", "otto.o
 CUSTOMER_ASSIGNMENTS = (
     ("rita.rep", "C1001", "BLUE HARBOR MARKETING"),
     ("rita.rep", "C1002", "SUMMIT TECH CONFERENCE"),
+    # ERP simulator fault fixtures (spec 4c): credit-hold rejection and commit-then-hang.
+    ("rita.rep", "C1008", "TEST CREDIT HOLD ACCOUNT"),
+    ("rita.rep", "C1009", "TEST SLOW NETWORK ACCOUNT"),
     ("olivia.ops", "C1001", "BLUE HARBOR MARKETING"),
     ("olivia.ops", "C1002", "SUMMIT TECH CONFERENCE"),
     ("olivia.ops", "C1003", "RIVERBEND SCHOOL DISTRICT"),

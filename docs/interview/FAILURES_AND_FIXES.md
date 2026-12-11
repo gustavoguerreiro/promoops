@@ -45,6 +45,11 @@ Every entry below actually happened in this repository, with the evidence named.
 - **What failed:** `ZoneInfo("America/New_York")` raised `ZoneInfoNotFoundError` on Windows, which has no system tz database.
 - **Fix:** depend on `tzdata` in both the application and the simulator.
 
+## D-23: An optimistic lock that guarded the wrong thing (correctness, found by the independent reviewer, Phase 4c)
+- **What failed:** the reconciler read an uncertain execution, asked the ERP, and wrote its conclusion only "if the status is still what I read". Meanwhile another run had set NOT_SENT, the user had retried, and the retry was again UNCERTAIN, so the status matched. The stale "not found" then overwrote a retry that had actually created the order (ABA).
+- **Fix:** guard on everything that changes between reads (status, attempt number, timestamp) and drop stale conclusions. The execution's own write is guarded on its attempt, and a discarded outcome is logged.
+- **Lesson:** an optimistic check is only as good as the version it compares. A status value can repeat; a version cannot.
+
 ## D-22: Verifying the document but trusting the index (security, found by the independent reviewer, Phase 4b)
 - **What failed:** drafting replayed each quote's stored evidence to prove the stored quote document was genuine. Then it read the expiry and the currency from the row's *columns*, which nothing verified. Extending one column revived an expired quote all the way to approval.
 - **Fix:**

@@ -86,7 +86,7 @@ class AgentSettings(BaseSettings):
         )
 
     def mcp_servers(self, *, delegated: bool = False) -> list[McpServerSpec]:
-        drafting = ("orders:draft", "orders:request_approval") if delegated else ()
+        drafting = ("orders:draft", "orders:request_approval", "orders:execute") if delegated else ()
         return [
             McpServerSpec("inventory", self.inventory_mcp_url, "inventory:read"),
             McpServerSpec("orders", self.orders_mcp_url, "orders:read", drafting),

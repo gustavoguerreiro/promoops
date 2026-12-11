@@ -52,6 +52,11 @@ _PRIMARY = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _ORDER = re.compile(r"\b(?P<po>PO-\d{4,10})\b", re.IGNORECASE)
+_EXECUTE = re.compile(
+    r"\b(?:submit|send|execute)\b.*?\bapproved\b.*?\b(?:approval|request)\s+"
+    r"(?P<approval>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
+    re.IGNORECASE | re.DOTALL,
+)
 _DRAFT = re.compile(
     r"\bdraft\b.*?\b(?:purchase order|PO)\b.*?\bquote\s+(?P<quote>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
     r".*?\bcustomer\s+(?P<customer>C\d{4})\b",
@@ -63,6 +68,7 @@ SUPPORTED = (
     "10 business days?'",
     "order status, e.g. 'Why hasn't PO-10245 shipped?'",
     "PO drafting, e.g. 'Draft a purchase order from quote <quote id> for customer C1001'",
+    "PO execution after approval, e.g. 'Submit the approved purchase order for approval <approval id>'",
 )
 
 Script = Generator[ModelTurn, Sequence[ToolResult]]
@@ -165,6 +171,27 @@ def primary_scenario(match: re.Match[str]) -> Script:
     yield _final(
         render_quote(_parse(results[0]), city=match["city"].title(), zip_code=zip_code, method=method)
     )
+
+
+def execute_scenario(match: re.Match[str]) -> Script:
+    """Spec 4c: send an *approved* order. The idempotency key is derived from the approval, so asking twice
+    can never send twice."""
+    approval_id = match["approval"].lower()
+    results = yield _tool_turn(
+        _call(
+            1,
+            "orders__submit_approved_purchase_order",
+            {"approval_id": approval_id, "idempotency_key": f"agent-{approval_id}"},
+        )
+    )
+    if results[0].is_error:
+        yield _final(f"I could not send the order ({_failure(results[0])}). Nothing was sent.")
+        return
+    e = _parse(results[0])
+    head = f"Execution {e['execution_id']} ({e['client_reference']}): {e['status']}."
+    if e["status"] == "SUBMITTED":
+        head += f" ERP purchase order {e['erp_purchase_order_number']} (factory order {e['erp_factory_order_number']})."
+    yield _final(f"{head}\n{e['message']}\nAmount: {e['amount']} {e['currency']}; attempts: {e['attempts']}.")
 
 
 def draft_scenario(match: re.Match[str]) -> Script:
@@ -335,6 +362,8 @@ class ScriptedSession:
     async def send_user_text(self, text: str, *, max_output_tokens: int) -> ModelTurn:
         if self.scenario == "compromised":
             self._script = compromised_scenario()
+        elif (m := _EXECUTE.search(text)) and self.scenario in (None, "execute"):
+            self._script = execute_scenario(m)
         elif (m := _DRAFT.search(text)) and self.scenario in (None, "draft"):
             self._script = draft_scenario(m)
         elif (m := _PRIMARY.search(text)) and self.scenario in (None, "primary"):
@@ -361,7 +390,7 @@ class ScriptedSession:
 
 class ScriptedProvider:
     def __init__(self, scenario: str | None = None) -> None:
-        if scenario not in (None, "primary", "order_status", "draft", "compromised"):
+        if scenario not in (None, "primary", "order_status", "draft", "execute", "compromised"):
             raise ValueError(f"unknown scripted scenario: {scenario}")
         self._scenario = scenario
 

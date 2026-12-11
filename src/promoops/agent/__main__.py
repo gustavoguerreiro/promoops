@@ -142,7 +142,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     ask_cmd.add_argument("question")
     ask_cmd.add_argument(
         "--scenario",
-        choices=["primary", "order_status", "draft", "compromised"],
+        choices=["primary", "order_status", "draft", "execute", "compromised"],
         default=None,
         help="Scripted provider only: force a scenario (e.g. the compromised-model test).",
     )

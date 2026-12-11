@@ -16,6 +16,7 @@ from promoops.log import configure_logging
 from promoops.logistics.calendar import BusinessCalendar
 from promoops.mcp_servers.orders.server import create_orders_mcp_app
 from promoops.orders.service import OrdersService
+from promoops.purchasing.execution import ExecutionService
 from promoops.purchasing.service import PurchasingService
 from promoops.security.jwt import JwksCache, JwtValidator
 from promoops.security.mcp_auth import McpJwtTokenVerifier
@@ -65,6 +66,7 @@ async def serve() -> None:
                 calendar=BusinessCalendar.with_holidays(settings.business_holidays),
                 business_time_zone=settings.business_time_zone,
             ),
+            execution=ExecutionService(sessions, erp),
         )
         config = uvicorn.Config(
             app,

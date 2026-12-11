@@ -39,9 +39,12 @@ MODEL_ALLOWLIST: dict[str, frozenset[str]] = {
             "get_order_status",
             "get_purchase_order",
             "list_delayed_orders",
-            # Drafting only (spec 4b): approval and execution are never model-reachable.
+            # Drafting (4b) and executing an already *approved* order (4c). Approval itself is never
+            # model-reachable: it is a human API action.
             "create_purchase_order_draft",
             "submit_purchase_order_for_approval",
+            "submit_approved_purchase_order",
+            "get_purchase_order_execution",
         }
     ),
     "logistics": frozenset(

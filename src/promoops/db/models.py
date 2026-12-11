@@ -327,3 +327,44 @@ class ApprovalRequest(Base):
     decided_by: Mapped[str | None] = mapped_column(String(255))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decision_note: Mapped[str | None] = mapped_column(String(500))
+
+
+_EXECUTION_STATUSES = (
+    "'IN_PROGRESS', 'SUBMITTED', 'REJECTED', 'EXECUTION_UNCERTAIN', 'NOT_SENT', 'NEEDS_ATTENTION'"
+)
+
+
+class PoExecution(Base):
+    """One execution of one approved draft in the ERP (spec 4c). Claimed before the ERP is called."""
+
+    __tablename__ = "po_executions"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_EXECUTION_STATUSES})", name="status_valid"),
+        CheckConstraint("attempts >= 1", name="attempts_positive"),
+        CheckConstraint("idempotency_key ~ '^[A-Za-z0-9_-]{16,64}$'", name="key_format"),
+        CheckConstraint(
+            "(status <> 'SUBMITTED' OR erp_purchase_order_number IS NOT NULL) "
+            "AND (status IN ('SUBMITTED', 'NEEDS_ATTENTION') OR erp_purchase_order_number IS NULL)",
+            name="erp_number_consistent",
+        ),
+        UniqueConstraint("requester", "idempotency_key"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    approval_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("approval_requests.id"), unique=True)
+    draft_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    requester: Mapped[str] = mapped_column(String(255))
+    client_reference: Mapped[str] = mapped_column(String(20))
+    idempotency_key: Mapped[str] = mapped_column(String(64))
+    payload_digest: Mapped[str] = mapped_column(String(64))
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    currency: Mapped[str] = mapped_column(String(3))
+    status: Mapped[str] = mapped_column(String(24), index=True)
+    erp_purchase_order_number: Mapped[str | None] = mapped_column(String(16))
+    erp_factory_order_number: Mapped[str | None] = mapped_column(String(16))
+    attempts: Mapped[int] = mapped_column(Integer)
+    last_error_code: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reconciled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

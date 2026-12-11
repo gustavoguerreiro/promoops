@@ -201,6 +201,28 @@
           }
         }
       ]
+    },
+    {
+      "name": "orders:execute",
+      "description": "Send your approved PO to the ERP (spec 4c). Audience: orders-mcp.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "orders-execute-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "${PROMOOPS_ORDERS_MCP_RESOURCE:http://localhost:8102/mcp}",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "defaultDefaultClientScopes": [
@@ -255,7 +277,8 @@
         "logistics:read",
         "catalog:read",
         "orders:draft",
-        "orders:request_approval"
+        "orders:request_approval",
+        "orders:execute"
       ],
       "attributes": {
         "standard.token.exchange.enabled": "true"
@@ -466,6 +489,13 @@
     {
       "clientScope": "orders:approve",
       "roles": [
+        "ops_manager"
+      ]
+    },
+    {
+      "clientScope": "orders:execute",
+      "roles": [
+        "sales_rep",
         "ops_manager"
       ]
     }

@@ -61,7 +61,10 @@ class AuditedToolRunner:
         *,
         required_scope: str,
         call: Callable[[], Awaitable[T]],
+        result_code: Callable[[T], str | None] | None = None,
     ) -> T:
+        """`result_code` lets a tool whose *successful* call reports a business state (e.g. an execution that
+        ended EXECUTION_UNCERTAIN) record that state in the audit row's error_code (review R4c-06)."""
         access = get_access_token()
         started = time.perf_counter()
         outcome: Outcome = "success"
@@ -72,7 +75,10 @@ class AuditedToolRunner:
                 raise InsufficientScopeError(frozenset({required_scope}))
             require_scopes(access.scopes, required_scope)
             async with asyncio.timeout(self._timeout):
-                return await call()
+                result = await call()
+            if result_code is not None:
+                error_code = result_code(result)
+            return result
         except InsufficientScopeError:
             outcome, error_code = "forbidden", "FORBIDDEN"
             raise tool_error(error_code, f"token lacks required scope {required_scope}") from None

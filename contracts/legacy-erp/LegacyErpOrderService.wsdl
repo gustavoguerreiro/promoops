@@ -148,6 +148,71 @@
           </xsd:sequence>
         </xsd:complexType>
       </xsd:element>
+
+      <!-- SubmitPurchaseOrder (spec 4c): idempotent by clientReference. -->
+      <xsd:simpleType name="ClientReference"><xsd:restriction base="xsd:string"><xsd:pattern value="PRO-[A-Z2-7]{10}"/></xsd:restriction></xsd:simpleType>
+      <xsd:simpleType name="CustomerNumber"><xsd:restriction base="xsd:string"><xsd:pattern value="C[0-9]{4}"/></xsd:restriction></xsd:simpleType>
+      <xsd:simpleType name="Money"><xsd:restriction base="xsd:decimal"><xsd:minInclusive value="0"/><xsd:fractionDigits value="2"/><xsd:totalDigits value="13"/></xsd:restriction></xsd:simpleType>
+      <xsd:complexType name="SubmitLine">
+        <xsd:sequence>
+          <xsd:element name="lineNumber"><xsd:simpleType><xsd:restriction base="xsd:int"><xsd:minInclusive value="1"/><xsd:maxInclusive value="99"/></xsd:restriction></xsd:simpleType></xsd:element>
+          <xsd:element name="itemNumber" type="tns:Token64"/>
+          <xsd:element name="description"><xsd:simpleType><xsd:restriction base="xsd:string"><xsd:maxLength value="40"/></xsd:restriction></xsd:simpleType></xsd:element>
+          <xsd:element name="quantity"><xsd:simpleType><xsd:restriction base="xsd:int"><xsd:minInclusive value="1"/><xsd:maxInclusive value="1000000"/></xsd:restriction></xsd:simpleType></xsd:element>
+          <xsd:element name="extendedAmount" type="tns:Money"/>
+        </xsd:sequence>
+      </xsd:complexType>
+      <xsd:element name="SubmitPurchaseOrderRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="wsVersion" type="tns:WsVersion"/>
+            <xsd:element name="id" type="tns:Token64"/>
+            <xsd:element name="password" type="tns:Token64"/>
+            <xsd:element name="clientReference" type="tns:ClientReference"/>
+            <xsd:element name="customerNumber" type="tns:CustomerNumber"/>
+            <xsd:element name="currency"><xsd:simpleType><xsd:restriction base="xsd:string"><xsd:pattern value="[A-Z]{3}"/></xsd:restriction></xsd:simpleType></xsd:element>
+            <xsd:element name="requestedInHandsDate" type="xsd:date"/>
+            <xsd:element name="LineItemArray">
+              <xsd:complexType><xsd:sequence><xsd:element name="LineItem" type="tns:SubmitLine" maxOccurs="50"/></xsd:sequence></xsd:complexType>
+            </xsd:element>
+            <xsd:element name="orderTotal" type="tns:Money"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="SubmitPurchaseOrderResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="purchaseOrderNumber" type="tns:ErpOrderNumber" minOccurs="0"/>
+            <xsd:element name="factoryOrderNumber" type="tns:Token64" minOccurs="0"/>
+            <xsd:element name="duplicate" type="xsd:boolean" minOccurs="0"/>
+            <xsd:element name="orderTotal" type="tns:Money" minOccurs="0"/>
+            <xsd:element name="ErrorMessage" type="tns:ErrorMessage" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <!-- FindOrderByClientReference (spec 4c): used by reconciliation after an uncertain submit. -->
+      <xsd:element name="FindOrderByClientReferenceRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="wsVersion" type="tns:WsVersion"/>
+            <xsd:element name="id" type="tns:Token64"/>
+            <xsd:element name="password" type="tns:Token64"/>
+            <xsd:element name="clientReference" type="tns:ClientReference"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="FindOrderByClientReferenceResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="found" type="xsd:boolean"/>
+            <xsd:element name="purchaseOrderNumber" type="tns:ErpOrderNumber" minOccurs="0"/>
+            <xsd:element name="factoryOrderNumber" type="tns:Token64" minOccurs="0"/>
+            <xsd:element name="orderTotal" type="tns:Money" minOccurs="0"/>
+            <xsd:element name="ErrorMessage" type="tns:ErrorMessage" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
     </xsd:schema>
   </wsdl:types>
 
@@ -157,6 +222,10 @@
   <wsdl:message name="GetPurchaseOrderResponseMessage"><wsdl:part name="parameters" element="tns:GetPurchaseOrderResponse"/></wsdl:message>
   <wsdl:message name="GetOpenOrdersRequestMessage"><wsdl:part name="parameters" element="tns:GetOpenOrdersRequest"/></wsdl:message>
   <wsdl:message name="GetOpenOrdersResponseMessage"><wsdl:part name="parameters" element="tns:GetOpenOrdersResponse"/></wsdl:message>
+  <wsdl:message name="SubmitPurchaseOrderRequestMessage"><wsdl:part name="parameters" element="tns:SubmitPurchaseOrderRequest"/></wsdl:message>
+  <wsdl:message name="SubmitPurchaseOrderResponseMessage"><wsdl:part name="parameters" element="tns:SubmitPurchaseOrderResponse"/></wsdl:message>
+  <wsdl:message name="FindOrderByClientReferenceRequestMessage"><wsdl:part name="parameters" element="tns:FindOrderByClientReferenceRequest"/></wsdl:message>
+  <wsdl:message name="FindOrderByClientReferenceResponseMessage"><wsdl:part name="parameters" element="tns:FindOrderByClientReferenceResponse"/></wsdl:message>
 
   <wsdl:portType name="OrderServicePortType">
     <wsdl:operation name="GetOrderStatus">
@@ -170,6 +239,14 @@
     <wsdl:operation name="GetOpenOrders">
       <wsdl:input message="tns:GetOpenOrdersRequestMessage"/>
       <wsdl:output message="tns:GetOpenOrdersResponseMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="SubmitPurchaseOrder">
+      <wsdl:input message="tns:SubmitPurchaseOrderRequestMessage"/>
+      <wsdl:output message="tns:SubmitPurchaseOrderResponseMessage"/>
+    </wsdl:operation>
+    <wsdl:operation name="FindOrderByClientReference">
+      <wsdl:input message="tns:FindOrderByClientReferenceRequestMessage"/>
+      <wsdl:output message="tns:FindOrderByClientReferenceResponseMessage"/>
     </wsdl:operation>
   </wsdl:portType>
 
@@ -187,6 +264,16 @@
     </wsdl:operation>
     <wsdl:operation name="GetOpenOrders">
       <soap:operation soapAction="GetOpenOrders" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="SubmitPurchaseOrder">
+      <soap:operation soapAction="SubmitPurchaseOrder" style="document"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="FindOrderByClientReference">
+      <soap:operation soapAction="FindOrderByClientReference" style="document"/>
       <wsdl:input><soap:body use="literal"/></wsdl:input>
       <wsdl:output><soap:body use="literal"/></wsdl:output>
     </wsdl:operation>

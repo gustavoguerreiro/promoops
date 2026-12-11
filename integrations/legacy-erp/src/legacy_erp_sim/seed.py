@@ -28,6 +28,9 @@ CUSTOMERS = [
     ("C1001", "BLUE HARBOR MARKETING", "FL"),
     ("C1002", "SUMMIT TECH CONFERENCE", "CO"),
     ("C1003", "RIVERBEND SCHOOL DISTRICT", "OH"),
+    # Simulator fault fixtures for order submission (spec 4c): never real customers.
+    ("C1008", "TEST CREDIT HOLD ACCOUNT", "NY"),
+    ("C1009", "TEST SLOW NETWORK ACCOUNT", "NY"),
 ]
 
 

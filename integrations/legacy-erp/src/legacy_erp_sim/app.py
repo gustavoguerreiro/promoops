@@ -11,7 +11,10 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import asyncpg
 from lxml import etree
@@ -25,6 +28,7 @@ from legacy_erp_sim import soap
 logger = logging.getLogger("legacy_erp_sim")
 
 TERMINAL_STATUSES = (80, 99)
+ERP_TZ = ZoneInfo("America/New_York")  # the ERP keeps local wall-clock time
 NO_DATE = "00000000"
 SOAP_PATH = "/erp/OrderService"
 
@@ -233,7 +237,94 @@ def create_app(config: SimConfig) -> Starlette:
         soap.child(payload, "totalPages", max(1, -(-int(total) // size)))
         return payload
 
+    async def submit_purchase_order(op: etree._Element) -> etree._Element:
+        """Idempotent by client reference (spec 4c). Fixtures: C1008 rejects (credit hold); C1009 commits and
+        then answers too late, so the caller cannot know whether the order exists."""
+        reference = soap.text(op, "clientReference")
+        customer = soap.text(op, "customerNumber")
+        total = Decimal(soap.text(op, "orderTotal"))
+        lines = op.findall(f"{{{soap.NS}}}LineItemArray/{{{soap.NS}}}LineItem")
+        if customer == "C1008":
+            return error_payload("SubmitPurchaseOrderResponse", 210, "Customer is on credit hold")
+        parsed = [
+            (
+                int(soap.text(line, "lineNumber")),
+                soap.text(line, "itemNumber"),
+                soap.text(line, "description"),
+                int(soap.text(line, "quantity")),
+                Decimal(soap.text(line, "extendedAmount")),
+            )
+            for line in lines
+        ]
+        if sum((p[4] for p in parsed), Decimal(0)) != total:
+            return error_payload("SubmitPurchaseOrderResponse", 220, "Order total does not match the lines")
+        now = datetime.now(ERP_TZ)
+        async with state["pool"].acquire() as conn, conn.transaction():
+            # Serialises concurrent submissions of one reference, so a race returns the duplicate.
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", reference)
+            if await conn.fetchval("SELECT 1 FROM CUSMST WHERE CUST_NO = $1", customer) is None:
+                return error_payload("SubmitPurchaseOrderResponse", 100, f"Customer {customer} not found")
+            existing = await conn.fetchrow(
+                "SELECT ORD_NO, PO_NO, TOT_AM FROM ORDREF WHERE CLI_REF = $1 FOR UPDATE", reference
+            )
+            duplicate = existing is not None
+            if existing is not None:
+                if existing["tot_am"] != total:
+                    return error_payload(
+                        "SubmitPurchaseOrderResponse",
+                        230,
+                        "Client reference already used with different content",
+                    )
+                order_no, po_no = existing["ord_no"].strip(), existing["po_no"].strip()
+            else:
+                po_no = str(await conn.fetchval("SELECT nextval('PO_NO_SEQ')"))
+                order_seq = await conn.fetchval("SELECT nextval('ORD_NO_SEQ')")
+                order_no = f"F{order_seq:07d}"
+                in_hands = soap.text(op, "requestedInHandsDate").replace("-", "")
+                stamp = now.strftime("%Y%m%d%H%M%S")
+                await conn.execute(
+                    "INSERT INTO ORDHDR (ORD_NO, PO_NO, CUST_NO, ORD_DT, REQ_DT, CUR_CD, STAT_CD, UPD_TS) "
+                    "VALUES ($1, $2, $3, $4, $5, $6, 10, $7)",
+                    order_no, po_no, customer, now.strftime("%Y%m%d"), in_hands, soap.text(op, "currency"), stamp,
+                )  # fmt: skip
+                await conn.executemany(
+                    "INSERT INTO ORDLIN (ORD_NO, LIN_NO, ITM_NO, ITM_DS, QTY_ORD, UNT_PRC) VALUES ($1, $2, $3, $4, $5, $6)",
+                    [(order_no, n, item, desc[:40], qty, (amount / qty).quantize(Decimal("0.0001")))
+                     for n, item, desc, qty, amount in parsed],
+                )  # fmt: skip
+                await conn.execute(
+                    "INSERT INTO ORDREF (CLI_REF, ORD_NO, PO_NO, TOT_AM, CRT_TS) VALUES ($1, $2, $3, $4, $5)",
+                    reference, order_no, po_no, total, stamp,
+                )  # fmt: skip
+        if customer == "C1009" and not duplicate:
+            await asyncio.sleep(8)  # committed, but the answer arrives after the caller's deadline
+        payload = soap.el("SubmitPurchaseOrderResponse")
+        soap.child(payload, "purchaseOrderNumber", po_no)
+        soap.child(payload, "factoryOrderNumber", order_no)
+        soap.child(payload, "duplicate", "true" if duplicate else "false")
+        soap.child(payload, "orderTotal", total)
+        return payload
+
+    async def find_order_by_client_reference(op: etree._Element) -> etree._Element:
+        async with state["pool"].acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT ORD_NO, PO_NO, TOT_AM FROM ORDREF WHERE CLI_REF = $1",
+                soap.text(op, "clientReference"),
+            )
+        payload = soap.el("FindOrderByClientReferenceResponse")
+        soap.child(payload, "found", "true" if row else "false")
+        if row:
+            soap.child(payload, "purchaseOrderNumber", row["po_no"].strip())
+            soap.child(payload, "factoryOrderNumber", row["ord_no"].strip())
+            soap.child(payload, "orderTotal", row["tot_am"])
+        return payload
+
     operations = {
+        "SubmitPurchaseOrderRequest": ("SubmitPurchaseOrderResponse", submit_purchase_order),
+        "FindOrderByClientReferenceRequest": (
+            "FindOrderByClientReferenceResponse",
+            find_order_by_client_reference,
+        ),
         "GetOrderStatusRequest": ("GetOrderStatusResponse", get_order_status),
         "GetPurchaseOrderRequest": ("GetPurchaseOrderResponse", get_purchase_order),
         "GetOpenOrdersRequest": ("GetOpenOrdersResponse", get_open_orders),

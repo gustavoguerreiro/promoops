@@ -175,7 +175,9 @@ async def test_list_delayed_orders(orders_server: OrdersServer, token: str) -> N
     assert pos.isdisjoint({"F0010246", "F0010249", "F0010250", "F0010251", "F0010253"})  # partial, complete,
     # canceled (closed: never scanned), due today, nil dates
     assert body["orders"][0]["factory_order_number"] == "F0010248"  # most overdue first (5 days)
-    assert body["orders_scanned"] == 37 and body["truncated"] is False
+    # >= 37: the simulator DB is shared per session, and the 4c submit contract tests add open orders
+    # (status 10, no expected dates: never delayed). The seeded 37 are always scanned.
+    assert body["orders_scanned"] >= 37 and body["truncated"] is False
     bulk_late = {o for o in pos if int(o[3:]) >= 10260}
     assert len(bulk_late) == 5  # every 7th of 30 bulk orders is a day late
 

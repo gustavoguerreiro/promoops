@@ -3,9 +3,9 @@
 Last updated: 2026-12-10.
 
 ## Current phase
-**Phase 4 in progress.**
-- **Done:** 4a (identity and delegation) and 4b (PO drafts and human approvals). Both are Locally verified, Independently reviewed (`docs/reviews/phase-4a-review.md`, `phase-4b-review.md`), and committed.
-- **Next: 4c:** execution in the ERP with idempotency, `EXECUTION_UNCERTAIN` and reconciliation.
+**Phase 4 complete.**
+- 4a (identity and delegation), 4b (drafts and approvals) and 4c (execution and reconciliation) are each Locally verified, Independently reviewed (`docs/reviews/phase-4a/4b/4c-review.md`), and committed.
+- **Next: Phase 5:** background jobs and alerts (Celery + Redis) and the operations dashboard (React).
 - Human review is pending for everything.
 
 ## Completed capabilities
@@ -30,22 +30,16 @@ Last updated: 2026-12-10.
 ## Latest verified results (2026-12-11, Windows 11, Docker Desktop, Python 3.13.0)
 | Check | Result |
 |---|---|
-| `make lint` / `make typecheck` | clean / clean (102 files) |
-| `make test` | **591 passed**, 51 deselected (E2E + live), coverage 86% |
-| `make up` + `make seed` | all services healthy; 7 customer assignments |
-| `make test-e2e` | **50 passed** (real users, exchange, drafting via the agent, approvals via the API) |
+| `make lint` / `make typecheck` | clean / clean (104 files) |
+| `make test` | **611 passed**, 54 deselected (E2E + live), coverage 86% |
+| `make clean && make up && make seed` | fresh install: all services healthy; 9 customer assignments |
+| `make test-e2e` | **53 passed** (users, exchange, drafting, approvals, ERP execution, reconciliation) |
 | `make demo` | complete, steps 1–25 |
 | `pytest -m live_llm` | **not run**: paid; Gustavo declined for now (2026-12-11) |
 
 ## In progress
-- **4c. Execution**, not started:
-  - ERP WSDL and simulator `SubmitPurchaseOrder` + `FindOrderByClientReference`, idempotent by `client_reference`, with a commit-then-timeout trigger;
-  - orders-mcp `submit_approved_purchase_order(approval_id, idempotency_key)` [`orders:execute`]:
-    - recompute the digest from the draft and compare it with the stored digest and payload (review R4b-11);
-    - `po_executions UNIQUE(approval_id)`; the same key with a different payload → 409;
-    - ERP timeout after send → `EXECUTION_UNCERTAIN`;
-  - reconciliation job (ADR-0005).
-- **Resume here:** write `specs/features/4c-execution-reconciliation.md`, then implement 4c.
+- **Phase 5**, starting (spec first): monitoring jobs that produce operational alerts (FR-12) and the operations dashboard (FR-13: overview, assistant, inventory, orders, approvals, audit, integrations, LLM usage).
+- **Frontend stack** chosen by Gustavo: React, TypeScript, Vite, Tailwind CSS, shadcn/ui, TanStack Query/Table, Lucide.
 
 ## Remaining tasks (next phases)
 - Phase 4: browser SSO, token exchange, PO drafts, approvals, idempotent execution, reconciliation, `audit_events`, least-privilege DB roles.
@@ -64,10 +58,5 @@ Last updated: 2026-12-10.
 ADR-0001 (single distribution), ADR-0004 (scope-bound audience instead of RFC 8707), stale-data allocation policy (avoid vs. only flag warehouses with stale data), audit fail-open for reads, repository license.
 
 ## Next recommended action
-1. Phase 4: write the spec before any code:
-   - Keycloak users and roles, and browser SSO (Auth Code + PKCE) for the API;
-   - token exchange so the agent acts for a user;
-   - `create_purchase_order_draft(quote_id)`, which recomputes the quote from its stored evidence;
-   - approval requests bound to a payload digest, approved by a human (approver ≠ requester);
-   - idempotent execution with `EXECUTION_UNCERTAIN` and reconciliation against the ERP (ADR-0005).
-2. Gustavo: approve (or not) one paid `live_llm` run, and review the security-sensitive files of Phases 1–3.
+1. Phase 5: write `specs/features/5-operations-dashboard.md` within the master prompt's Phase 5 scope, then implement.
+2. Gustavo: approve (or not) one paid `live_llm` run; review the security-sensitive files of Phases 1–4.
