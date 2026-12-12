@@ -1,11 +1,11 @@
 # Project Status
 
-Last updated: 2026-12-10.
+Last updated: 2026-12-11.
 
 ## Current phase
-**Phase 4 complete.**
-- 4a (identity and delegation), 4b (drafts and approvals) and 4c (execution and reconciliation) are each Locally verified, Independently reviewed (`docs/reviews/phase-4a/4b/4c-review.md`), and committed.
-- **Next: Phase 5:** background jobs and alerts (Celery + Redis) and the operations dashboard (React).
+**Phase 5 complete:** Locally verified, Independently reviewed (`docs/reviews/phase-5-review.md`), inspected in a real browser.
+- Phases 1–4 are complete and committed; each slice was independently reviewed.
+- **Next: Phase 6:** containers for the dashboard, Helm/Kind, CI, Argo CD, Terraform (validated, never applied), observability.
 - Human review is pending for everything.
 
 ## Completed capabilities
@@ -25,25 +25,31 @@ Last updated: 2026-12-10.
   - **CLI:** `make agent`.
 - **Integrations:** SQL, SOAP, REST, GraphQL and S3. Each adapter has strict response validation, size caps, scoped retries and stable error codes.
 - **Data:** migrations 0001–0005; deterministic seeds for the app DB, the ERP and object storage.
-- **Stack:** 12-service compose stack, hardened. Keycloak realm with four resource scopes and three clients. Demo steps 1–25.
+- **Background jobs and dashboard (Phase 5):**
+  - Celery worker + beat on Redis: five locked, deadline-bounded jobs; alerts upserted by dedupe key and resolved only by complete scans; integration checks; scheduled reconciliation.
+  - Redis read-through cache for ERP reads (honest `retrieved_at`, single-flight, fallback).
+  - Dashboard API (human tokens, one scope per page, `audit:read`) and the React dashboard in `web/` (8 pages, PKCE login, role-based navigation enforced by the API).
+- **Stack:** 15-service compose stack, hardened. Keycloak realm with four resource scopes and three clients. Demo steps 1–25.
 
 ## Latest verified results (2026-12-11, Windows 11, Docker Desktop, Python 3.13.0)
 | Check | Result |
 |---|---|
-| `make lint` / `make typecheck` | clean / clean (104 files) |
-| `make test` | **611 passed**, 54 deselected (E2E + live), coverage 86% |
-| `make clean && make up && make seed` | fresh install: all services healthy; 9 customer assignments |
+| `make lint` / `make typecheck` | clean / clean (113 files); frontend `tsc -b` and `oxlint` clean; `npm run build` OK |
+| `make test` | **686 passed**, 54 deselected (E2E + live), coverage 85% |
+| `make clean && make up && make seed` | fresh install: 15 services healthy; 40 ERP factory orders; 9 customer assignments |
 | `make test-e2e` | **53 passed** (users, exchange, drafting, approvals, ERP execution, reconciliation) |
+| `make test-web` | **10 passed** (Playwright through the real Keycloak login: roles, real data, error state, approval flow, sign-in/out) |
+| `make jobs` | five jobs SUCCEEDED; open alerts: 3 low stock, 1 stale, 7 delayed, 1 at risk, 2 shipment exceptions |
 | `make demo` | complete, steps 1–25 |
 | `pytest -m live_llm` | **not run**: paid; Gustavo declined for now (2026-12-11) |
 
 ## In progress
-- **Phase 5**, starting (spec first): monitoring jobs that produce operational alerts (FR-12) and the operations dashboard (FR-13: overview, assistant, inventory, orders, approvals, audit, integrations, LLM usage).
-- **Frontend stack** chosen by Gustavo: React, TypeScript, Vite, Tailwind CSS, shadcn/ui, TanStack Query/Table, Lucide.
+- Nothing. Phase 5 is committed as one change.
 
 ## Remaining tasks (next phases)
-- Phase 4: browser SSO, token exchange, PO drafts, approvals, idempotent execution, reconciliation, `audit_events`, least-privilege DB roles.
-- Phases 5–7: see `specs/PRD.md` §6 and README roadmap.
+- Still open from earlier phases: `audit_events` for transport-level rejections, least-privilege DB roles.
+- From the Phase 5 review: customer scoping of order reads (R5-03), a read-only ERP account for the API and worker (R5-04), history retention (R5-14).
+- Phases 6–7: see `specs/PRD.md` §6 and README roadmap.
 
 ## Blockers
 - None for Phase 2.
@@ -58,5 +64,5 @@ Last updated: 2026-12-10.
 ADR-0001 (single distribution), ADR-0004 (scope-bound audience instead of RFC 8707), stale-data allocation policy (avoid vs. only flag warehouses with stale data), audit fail-open for reads, repository license.
 
 ## Next recommended action
-1. Phase 5: write `specs/features/5-operations-dashboard.md` within the master prompt's Phase 5 scope, then implement.
-2. Gustavo: approve (or not) one paid `live_llm` run; review the security-sensitive files of Phases 1–4.
+1. Phase 6: write its spec within the master prompt's scope (packaging, Kubernetes, CI/CD, IaC, observability), then implement.
+2. Gustavo: try the dashboard (`make up && make seed && make web`, sign in as a demo user); approve (or not) one paid `live_llm` run; review the security-sensitive files of Phases 1–5.

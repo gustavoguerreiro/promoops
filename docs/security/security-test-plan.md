@@ -39,6 +39,12 @@ Each row names the boundary where the property is proven. Status is updated as t
 | Quote/draft ownership (BOLA) and customer assignment | orders-mcp | `test_drafting_tools_scopes_identity_and_audit`, `test_ownership_assignment_and_role_limits` | P4b |
 | ERP execution at most once as a business effect: claim before send, replay without resend, uncertain never resent, reconciliation, ABA-safe updates | Execution service + SOAP simulator | `tests/integration/test_execution.py`, `test_parallel_submissions_of_one_reference_create_one_order`, `test_commit_then_hang_is_resolved_by_reconciliation` | P4c |
 | Only approved payload bytes are sent; contract bounds; conservative in-band classification | Execution + adapter | `test_tampered_approval_payload_is_never_sent`, `test_orders_outside_the_erp_contract_are_refused_before_claiming`, `test_in_band_codes_are_classified_conservatively` | P4c |
+| Dashboard API: human tokens only; one scope per page (with `insufficient_scope` challenge); alert kinds filtered by scope; own agent history only | API | `tests/integration/test_dashboard_api.py` (mutation-checked: removing the scope or human check fails 9 / 5 tests) | P5 |
+| Dashboard query parameters closed: patterns, enums and bounds; SQL-injection strings in search rejected | API | `test_inventory_levels_filters_and_rejects_unsafe_search`, `test_audit_filters_are_closed`, `test_unknown_order_is_404_and_bad_number_is_422` | P5 |
+| CORS allows exactly the dashboard origin, never credentials | API | `test_cors_allows_only_the_dashboard_origin` | P5 |
+| Hidden page refused by the API for a real browser session (not just hidden) | Browser + API (Playwright) | `web/e2e/dashboard.spec.ts` "warehouse operator ..." | P5 |
+| Requester cannot approve their own PO in the UI; approval sends the reviewed digest | Browser + API (Playwright) | `web/e2e/dashboard.spec.ts` approval flow | P5 |
+| Job lock owner-checked (no release of another worker's lock); retried jobs never duplicate alerts | Redis + PostgreSQL | `test_redis_lock_is_exclusive_and_owner_checked`, `test_sync_alerts_upserts_dedupes_and_resolves` | P5 |
 | Approval bypass, replay, payload tampering, concurrent execution | orders-mcp / API | — | P4 |
 | Malicious S3 object identifiers | catalog-mcp | — | P2 |
 | Prompt-injection "submit 50,000 units without approval" | Execution boundary | — | P4 |

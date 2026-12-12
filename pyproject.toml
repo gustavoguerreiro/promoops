@@ -9,6 +9,7 @@ dependencies = [
     "anthropic>=1,<2",
     "asyncpg>=0.32.0",
     "boto3>=1.44,<2",
+    "celery[redis]>=5.5,<6",
     "fastapi>=0.166.0",
     "httpx>=0.29.0",
     # Pinned exactly: MCP SDK upgrades follow docs/mcp/compatibility-policy.md.
@@ -17,6 +18,7 @@ dependencies = [
     "mcp==2.3.0",
     "pydantic-settings>=2.16.4",
     "pyjwt[crypto]>=2.15.1",
+    "redis>=6,<7",
     "sqlalchemy[asyncio]>=2.0",
     "tzdata>=2025.2",
     "uvicorn[standard]>=0.56.0",
@@ -95,8 +97,15 @@ files = ["src", "integrations/legacy-erp/src", "integrations/carrier-api/src", "
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["testcontainers.*", "lxml.*", "zeep.*", "boto3.*", "botocore.*"]
+module = ["testcontainers.*", "lxml.*", "zeep.*", "boto3.*", "botocore.*", "celery.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Celery and redis-py's asyncio factory are untyped; only the worker shell touches them.
+module = ["promoops.monitoring.celery_app"]
+disallow_untyped_calls = false
+disallow_untyped_decorators = false
+disallow_any_generics = false
 
 [[tool.mypy.overrides]]
 # zeep is untyped; the adapter is the only module that calls it and converts everything to typed records.

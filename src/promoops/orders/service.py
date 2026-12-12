@@ -10,6 +10,7 @@ from promoops.orders.domain import (
     OpenOrderRecord,
     OrderStatusRecord,
     PurchaseOrderRecord,
+    at_risk,
     days_late,
     delay_reasons,
     extended_price,
@@ -19,6 +20,8 @@ from promoops.orders.schemas import (
     DelayedOrdersResult,
     DelayedOrderView,
     FactoryOrderView,
+    OpenOrdersResult,
+    OpenOrderView,
     OrderStatusResult,
     PurchaseOrderLineView,
     PurchaseOrderResult,
@@ -115,6 +118,45 @@ class OrdersService:
             currency=po.currency,
             lines=lines,
             order_total=sum((line.extended_price for line in lines), Decimal("0.00")),
+            source_system=SOURCE_SYSTEM,
+            retrieved_at=self._clock(),
+        )
+
+    async def list_open_orders(self) -> OpenOrdersResult:
+        """Every open order with its delay and at-risk flags (spec 5; dashboard and monitoring jobs)."""
+        today = self._business_today()
+        out: list[OpenOrderView] = []
+        scanned, page, total_pages = 0, 1, 1
+        while page <= min(total_pages, self._max_pages):
+            orders, total_pages = await self._erp.get_open_orders_page(page, self._page_size)
+            scanned += len(orders)
+            for o in orders:
+                lifecycle = lifecycle_for(o.status_code)
+                reasons = delay_reasons(lifecycle, o.expected_ship_date, o.expected_delivery_date, today)
+                out.append(
+                    OpenOrderView(
+                        purchase_order_number=o.purchase_order_number,
+                        factory_order_number=o.factory_order_number,
+                        status_code=o.status_code,
+                        lifecycle=lifecycle,
+                        expected_ship_date=o.expected_ship_date,
+                        expected_delivery_date=o.expected_delivery_date,
+                        requested_in_hands_date=o.requested_in_hands_date,
+                        days_late=days_late(reasons, o.expected_ship_date, o.expected_delivery_date, today)
+                        if reasons
+                        else 0,
+                        delay_reasons=list(reasons),
+                        is_delayed=bool(reasons),
+                        at_risk=at_risk(reasons, o.expected_delivery_date, o.requested_in_hands_date),
+                    )
+                )
+            page += 1
+        out.sort(key=lambda d: (-d.days_late, d.purchase_order_number, d.factory_order_number))
+        return OpenOrdersResult(
+            as_of_business_date=today,
+            orders=out,
+            orders_scanned=scanned,
+            truncated=total_pages > self._max_pages,
             source_system=SOURCE_SYSTEM,
             retrieved_at=self._clock(),
         )

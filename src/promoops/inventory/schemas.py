@@ -75,6 +75,29 @@ class WarehouseAvailability(BaseModel):
     is_stale: bool
 
 
+class InventoryLevelView(BaseModel):
+    sku: str
+    product_name: str
+    color: str | None
+    warehouse_code: str
+    warehouse_name: str
+    on_hand: int
+    reserved: int
+    available_to_promise: int
+    safety_stock: int
+    allocatable: int
+    below_safety_stock: bool
+    last_updated_at: datetime
+    is_stale: bool
+
+
+class InventoryLevelsResult(BaseModel):
+    levels: list[InventoryLevelView]
+    truncated: bool
+    source_system: str
+    retrieved_at: datetime
+
+
 class StockAvailabilityResult(BaseModel):
     """Answer to: can this quantity of this SKU be supplied from current stock, and from where?"""
 

@@ -4,9 +4,10 @@ PromoOps gives AI agents **safe, narrow, authenticated access to business system
 
 > **Independent portfolio project.** PromoOps is inspired by public information about the promotional products industry. It is **not affiliated with or endorsed by HIT Promotional Products** or PromoStandards, and it does not reproduce any company's internal systems. All data is synthetic, and every external system is a local simulation.
 
-**Current state: Phases 1–4 complete.**
+**Current state: Phases 1–5 complete.**
 - Four MCP servers over SQL, a SOAP legacy ERP, a REST carrier, a GraphQL catalog and S3-compatible storage.
 - An agent that answers the primary scenario through them, with a code-computed, persisted quote: `make agent` (scripted provider by default, or Claude with `PROMOOPS_AGENT_LLM_MODE=anthropic`).
+- Background monitoring jobs (Celery + Redis) that raise operational alerts, and an operations dashboard (React) for asking the agent, checking stock and orders, approving purchase orders, auditing and watching integrations and LLM usage: `make web`.
 - Later phases are specified but not built yet. See [Project status](docs/PROJECT_STATUS.md) and [Known limitations](docs/engineering-log/KNOWN_LIMITATIONS.md).
 
 ## The problem
@@ -52,7 +53,7 @@ flowchart LR
 
 ## Quick start
 
-Prerequisites: Docker (with Compose v2), [uv](https://docs.astral.sh/uv/), GNU make. No API keys, cloud accounts or paid services are needed.
+Prerequisites: Docker (with Compose v2), [uv](https://docs.astral.sh/uv/), GNU make, and Node.js 22+ for the dashboard. No API keys, cloud accounts or paid services are needed.
 
 ```bash
 make bootstrap   # uv sync --frozen; create .env with freshly generated local-only secrets
@@ -61,8 +62,21 @@ make seed        # deterministic synthetic data (idempotent)
 make demo        # real MCP client + real Keycloak token against the running server
 make test        # unit + integration + MCP contract tests (Testcontainers PostgreSQL)
 make test-e2e    # E2E against the running stack with real Keycloak tokens
+make jobs        # run every background job now (they also run every minute)
+make web         # operations dashboard on http://localhost:5180 (sign in as a demo user)
+make test-web    # Playwright E2E of the dashboard through the real Keycloak login
 make down        # stop (make clean also deletes volumes)
 ```
+
+**Dashboard.** After `make up && make seed`, run `make web` and open http://localhost:5180. Sign in with one of the synthetic users; their shared password is `DEMO_USERS_PASSWORD` in your generated `.env`. Each role sees different pages, and the API enforces the same limits:
+
+| User | Role | Pages |
+|---|---|---|
+| `olivia.ops`, `otto.ops` | operations manager | all; approve each other's purchase orders |
+| `rita.rep` | sales rep (drafts purchase orders for assigned customers) | overview, assistant, inventory, orders, integrations |
+| `sam.support` | support agent | overview, assistant, inventory, orders, integrations |
+| `will.warehouse` | warehouse operator | overview, assistant, inventory, integrations |
+| `andy.auditor` | auditor | overview, audit, integrations, LLM usage |
 
 The demo prints, in order:
 1. The negotiated protocol version and the discovered tool schema.
@@ -126,6 +140,6 @@ Latest recorded results are in [PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 | 2 | 2a SOAP legacy ERP + orders-mcp; 2b REST carrier + logistics-mcp; 2c GraphQL catalog + catalog-mcp; 2d S3-compatible assets | Done; each slice reviewed by an AI reviewer |
 | 3 | Agent orchestration (Anthropic + deterministic scripted provider), budgets, cost tracking, deterministic quotes | Done; reviewed by an AI reviewer; live Claude run pending approval |
 | 4 | Browser SSO, delegation, PO drafts → human approval → idempotent execution | Done: delegated agent runs (4a), PO drafts and human approval bound to a digest (4b), idempotent ERP execution and reconciliation (4c); each reviewed by an AI reviewer |
-| 5 | Celery/Redis jobs, alerts, React dashboard | Planned |
+| 5 | Celery/Redis jobs, alerts, Redis cache, React dashboard with role-based pages, Playwright E2E | Done; reviewed by an AI reviewer; inspected in a real browser |
 | 6 | Helm, Kind, GitHub Actions, Argo CD, Terraform (validated, never applied) | Planned |
 | 7 | Hardening, performance, demo and interview prep | Planned |

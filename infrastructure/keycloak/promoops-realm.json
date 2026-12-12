@@ -223,6 +223,28 @@
           }
         }
       ]
+    },
+    {
+      "name": "audit:read",
+      "description": "Read the audit trail and LLM usage through the API (spec 5). Audience: promoops-api.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audit-read-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "promoops-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "defaultDefaultClientScopes": [
@@ -328,14 +350,14 @@
       "fullScopeAllowed": false,
       "protocol": "openid-connect",
       "redirectUris": [
-        "http://localhost:5173/*"
+        "http://localhost:5180/*"
       ],
       "webOrigins": [
-        "http://localhost:5173"
+        "http://localhost:5180"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:5173/*"
+        "post.logout.redirect.uris": "http://localhost:5180/*"
       },
       "protocolMappers": [
         {
@@ -348,6 +370,19 @@
             "id.token.claim": "false",
             "introspection.token.claim": "false"
           }
+        },
+        {
+          "name": "username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "config": {
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
         }
       ],
       "defaultClientScopes": [
@@ -356,7 +391,10 @@
       "optionalClientScopes": [
         "agent:run",
         "inventory:read",
-        "orders:approve"
+        "orders:approve",
+        "orders:read",
+        "logistics:read",
+        "audit:read"
       ]
     },
     {
@@ -384,6 +422,19 @@
             "id.token.claim": "false",
             "introspection.token.claim": "false"
           }
+        },
+        {
+          "name": "username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "config": {
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
         }
       ],
       "defaultClientScopes": [
@@ -392,7 +443,10 @@
       "optionalClientScopes": [
         "agent:run",
         "inventory:read",
-        "orders:approve"
+        "orders:approve",
+        "orders:read",
+        "logistics:read",
+        "audit:read"
       ]
     }
   ],
@@ -496,6 +550,13 @@
       "clientScope": "orders:execute",
       "roles": [
         "sales_rep",
+        "ops_manager"
+      ]
+    },
+    {
+      "clientScope": "audit:read",
+      "roles": [
+        "auditor",
         "ops_manager"
       ]
     }

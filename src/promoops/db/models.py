@@ -17,6 +17,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Identity,
+    Index,
     Integer,
     MetaData,
     Numeric,
@@ -104,6 +105,7 @@ class InventoryLevel(Base):
     last_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     warehouse: Mapped[Warehouse] = relationship()
+    variant: Mapped[ProductVariant] = relationship()
 
 
 class ProductAsset(Base):
@@ -368,3 +370,64 @@ class PoExecution(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reconciled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class OperationalAlert(Base):
+    """Raised and resolved only by background jobs (spec 5, FR-5-3); deduplicated by `dedupe_key`."""
+
+    __tablename__ = "operational_alerts"
+    __table_args__ = (
+        CheckConstraint("severity IN ('INFO', 'WARNING', 'CRITICAL')", name="severity_valid"),
+        CheckConstraint("status IN ('OPEN', 'RESOLVED')", name="status_valid"),
+        CheckConstraint("(status = 'RESOLVED') = (resolved_at IS NOT NULL)", name="resolution_consistent"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(String(32))
+    severity: Mapped[str] = mapped_column(String(10))
+    dedupe_key: Mapped[str] = mapped_column(String(200), unique=True)
+    subject: Mapped[str] = mapped_column(String(120))
+    message: Mapped[str] = mapped_column(String(500))
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(10), index=True)
+    source_job: Mapped[str] = mapped_column(String(40))
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class JobExecution(Base):
+    __tablename__ = "job_executions"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('RUNNING', 'SUCCEEDED', 'FAILED', 'SKIPPED_LOCKED')", name="status_valid"
+        ),
+        # Latest run per job (overview, abandoned-run cleanup) without scanning history (review R5-14).
+        Index("ix_job_executions_job_name_started_at", "job_name", "started_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    job_name: Mapped[str] = mapped_column(String(40))
+    task_id: Mapped[str | None] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(16))
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+
+class IntegrationCheck(Base):
+    __tablename__ = "integration_checks"
+    __table_args__ = (
+        CheckConstraint("status IN ('UP', 'DEGRADED', 'DOWN')", name="status_valid"),
+        Index("ix_integration_checks_integration_checked_at", "integration", "checked_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    integration: Mapped[str] = mapped_column(String(32))
+    status: Mapped[str] = mapped_column(String(10))
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    error_code: Mapped[str | None] = mapped_column(String(64))
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

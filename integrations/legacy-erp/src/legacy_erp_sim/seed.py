@@ -81,6 +81,8 @@ async def seed(conn: asyncpg.Connection, *, today: date | None = None) -> None:
         ("F0010251", "10250", "C1002", day(-4), day(5), 60, day(0), day(3), INJECTION_NOTE),
         ("F0010252", "10251", "C1001", day(-2), day(10), 55, day(1), day(4), ""),  # 55: not in STSMST
         ("F0010253", "10252", "C1003", day(-1), day(14), 20, None, None, ""),
+        # At risk (spec 5): in production, not late, but delivery is expected after the in-hands date.
+        ("F0010254", "10253", "C1001", day(-3), day(6), 60, day(5), day(8), ""),
     ]
     for i in range(30):  # bulk open orders for pagination; every 7th is a day late
         number = 10260 + i

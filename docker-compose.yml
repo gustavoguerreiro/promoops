@@ -11,6 +11,21 @@ x-promoops-env: &promoops-env
   PROMOOPS_LOGISTICS_MCP_RESOURCE: http://localhost:8103/mcp
   PROMOOPS_CATALOG_MCP_RESOURCE: http://localhost:8104/mcp
   PROMOOPS_LOG_LEVEL: INFO
+  PROMOOPS_REDIS_URL: redis://redis:6379/0
+
+# Upstream integration settings shared by the API (dashboard reads) and the background worker (spec 5).
+x-integrations-env: &integrations-env
+  PROMOOPS_ERP_ENDPOINT_URL: http://legacy-erp:8201/erp/OrderService
+  PROMOOPS_ERP_WSDL_PATH: /app/contracts/legacy-erp/LegacyErpOrderService.wsdl
+  PROMOOPS_ERP_USERNAME: promoops-orders
+  PROMOOPS_ERP_PASSWORD: ${ERP_SERVICE_PASSWORD:?run make bootstrap}
+  PROMOOPS_CARRIER_BASE_URL: http://carrier-sim:8202
+  PROMOOPS_CARRIER_API_KEY: ${CARRIER_API_KEY:?run make bootstrap}
+
+# The worker also probes the catalog; the API never calls it, so it does not get the key.
+x-catalog-env: &catalog-env
+  PROMOOPS_CATALOG_GRAPHQL_URL: http://catalog-sim:8203/graphql
+  PROMOOPS_CATALOG_API_KEY: ${CATALOG_API_KEY:?run make bootstrap}
 
 services:
   postgres:
@@ -272,8 +287,10 @@ services:
     image: promoops:local
     command: ["python", "-m", "promoops.api"]
     environment:
-      <<: *promoops-env
+      <<: [*promoops-env, *integrations-env]
       PROMOOPS_PORT: "8000"
+      # Exactly the dashboard's origin (spec 5): CORS allow-list, no wildcards.
+      PROMOOPS_DASHBOARD_ORIGINS: '["http://localhost:5180"]'
       # Delegated agent runs (spec 4a): the API acts for the caller through promoops-agent token exchange.
       AGENT_CLIENT_SECRET: ${AGENT_CLIENT_SECRET:?run make bootstrap}
       PROMOOPS_AGENT_TOKEN_URL: http://keycloak:8080/realms/promoops/protocol/openid-connect/token
@@ -289,7 +306,68 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       # Avoid a cold-start window where the first JWKS fetch fails and is then rate limited (review F-13).
+      redis: { condition: service_healthy }
       keycloak: { condition: service_healthy }
+
+  # Broker for background jobs, job locks and the dashboard's read-through cache (spec 5). No persistence
+  # needed: beat re-schedules and every cache entry can be rebuilt. noeviction: a broker or lock key must
+  # never be evicted to make room (review R5-05); cache entries all carry a TTL, and a failed cache
+  # write only costs a direct read.
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    user: "999:1000"
+    read_only: true
+    tmpfs: [/data]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    image: promoops:local
+    command: ["celery", "-A", "promoops.monitoring.celery_app", "worker", "--loglevel=INFO", "--concurrency=2", "--without-heartbeat", "--without-gossip", "--without-mingle"]
+    environment:
+      <<: [*promoops-env, *integrations-env, *catalog-env]
+      PROMOOPS_STORAGE_INTERNAL_ENDPOINT: http://object-storage:8333
+      PROMOOPS_STORAGE_PUBLIC_ENDPOINT: http://localhost:8333
+      PROMOOPS_STORAGE_ACCESS_KEY: ${STORAGE_APP_ACCESS_KEY:?run make bootstrap}
+      PROMOOPS_STORAGE_SECRET_KEY: ${STORAGE_APP_SECRET_KEY:?run make bootstrap}
+    networks: [default, storage]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s  # warm shutdown: running jobs finish
+    healthcheck:
+      test: ["CMD", "celery", "-A", "promoops.monitoring.celery_app", "inspect", "ping", "--timeout", "5"]
+      interval: 30s
+      timeout: 15s
+      start_period: 20s
+      retries: 5
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      legacy-erp: { condition: service_healthy }
+      carrier-sim: { condition: service_healthy }
+
+  beat:
+    image: promoops:local
+    command: ["celery", "-A", "promoops.monitoring.celery_app", "beat", "--loglevel=INFO", "--schedule=/tmp/celerybeat-schedule"]
+    environment:
+      <<: *promoops-env
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      redis: { condition: service_healthy }
+      worker: { condition: service_started }
+    healthcheck:
+      disable: true  # beat only schedules; its health is visible as job_executions rows
 
 networks:
   default:

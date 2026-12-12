@@ -140,9 +140,14 @@ async def test_purchase_order_mapping(erp: tuple[LegacyErpClient, Counter]) -> N
 async def test_open_orders_pagination(erp: tuple[LegacyErpClient, Counter]) -> None:
     client, _ = erp
     page1, total = await client.get_open_orders_page(1, 10)
-    page_last, _ = await client.get_open_orders_page(total, 10)
-    assert len(page1) == 10 and total == 4  # 37 open orders (seed) / 10 per page
-    assert 1 <= len(page_last) <= 10
+    pages = [page1] + [(await client.get_open_orders_page(n, 10))[0] for n in range(2, total + 1)]
+    count = sum(len(p) for p in pages)
+    # The seed has 38 open orders; tests that submit orders to the shared ERP add more, so the page
+    # count is derived from what the ERP returns rather than fixed (order-independent).
+    assert count >= 38 and total == -(-count // 10)
+    assert all(len(p) == 10 for p in pages[:-1]) and 1 <= len(pages[-1]) <= 10
+    # No order is repeated or skipped across page boundaries.
+    assert len({(o.purchase_order_number, o.factory_order_number) for p in pages for o in p}) == count
     assert page1[0].purchase_order_number.startswith("PO-")
 
 

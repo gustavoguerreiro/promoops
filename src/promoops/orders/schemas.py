@@ -77,6 +77,22 @@ class DelayedOrderView(BaseModel):
     delay_reasons: list[DelayReason]
 
 
+class OpenOrderView(DelayedOrderView):
+    is_delayed: bool
+    at_risk: bool = Field(
+        description="Not late yet, but expected delivery is after the requested in-hands date."
+    )
+
+
+class OpenOrdersResult(BaseModel):
+    as_of_business_date: date
+    orders: list[OpenOrderView]
+    orders_scanned: int
+    truncated: bool
+    source_system: str
+    retrieved_at: datetime
+
+
 class DelayedOrdersResult(BaseModel):
     as_of_business_date: date
     orders: list[DelayedOrderView]

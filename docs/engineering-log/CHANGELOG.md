@@ -1,5 +1,24 @@
 # Engineering Changelog
 
+## 2026-12-11: Phase 5 (background jobs, operational alerts, Redis cache, operations dashboard)
+- **Spec:** `specs/features/5-background-and-dashboard.md` (with a jobs runbook, §9).
+- **Implemented:**
+  - Celery worker + beat on Redis; five jobs (`monitor_inventory`, `monitor_orders`, `monitor_shipments`, `check_integrations`, `reconcile_executions`) with per-job locks, deadlines below the lock TTL, retries for upstream errors only, and a `job_executions` record per run;
+  - migration 0008 (`operational_alerts` upserted by dedupe key, `job_executions`, `integration_checks`); deterministic alert rules, including orders at risk of missing the in-hands date;
+  - Redis read-through cache for ERP reads that keeps the upstream `retrieved_at`, with single-flight and fallback to direct reads;
+  - dashboard read API (human tokens, one scope per page, new `audit:read` scope) and approvals with execution status;
+  - React dashboard (`web/`): overview, assistant, inventory, orders, approvals, audit, integrations, LLM usage; Keycloak PKCE login; role-based navigation enforced by the API;
+  - Playwright E2E (`make test-web`); `make jobs`, `make web`.
+- **Inspected in a real browser** at 1440×900: found and fixed D-24 (port clash), D-25 (blank assistant page), D-26 (probe latency), D-27 (post-login route).
+- **Review:** 15 findings (`docs/reviews/phase-5-review.md`). Fixed: 13 (R5-04 and R5-14 in part). Documented as open: customer scoping of order reads (R5-03), the shared ERP account and unaudited dashboard reads (R5-04), history retention (R5-14).
+- **Verification:**
+  - `make lint` / `make typecheck`: clean.
+  - `make test`: 686 passed, coverage 85%.
+  - Fresh install (`make clean && make up && make seed`): 15 services healthy.
+  - `make test-e2e`: 53 passed.
+  - `make test-web`: 10 passed.
+  - `make demo`: complete.
+
 ## 2026-12-11: Phase 4c (idempotent ERP execution and reconciliation); Phase 4 complete
 - **Spec:** `specs/features/4c-execution-reconciliation.md`. ADR-0005 implemented end to end.
 - **Implemented:**

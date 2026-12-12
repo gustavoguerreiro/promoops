@@ -45,6 +45,26 @@ Every entry below actually happened in this repository, with the evidence named.
 - **What failed:** `ZoneInfo("America/New_York")` raised `ZoneInfoNotFoundError` on Windows, which has no system tz database.
 - **Fix:** depend on `tzdata` in both the application and the simulator.
 
+## D-27: Two navigations, one of them a transition (correctness, found by re-checking in the browser after the review, Phase 5)
+- **What failed:** after sign-in the dashboard always opened the overview, never the page the user started from. A log line showed the right target and the navigation call. But React Router v7 runs navigations as transitions, while the "signed in" state update is urgent: the app rendered first, still at `/callback`, whose route redirected to `/` and won.
+- **Fix:** the callback route renders nothing and the auth provider's navigation completes. A Playwright test covers it, and putting the redirect back makes that test fail.
+- **Lesson:** two navigations in one tick are a race even in single-threaded code, once a framework schedules them at different priorities. Log first, then fix the cause, not the symptom.
+
+## D-26: A health check that measured itself (observability, found during browser inspection, Phase 5)
+- **What failed:** the dashboard showed all five integrations DEGRADED at the same moment, each at about 2.4 s. The probes ran concurrently on one event loop, so any synchronous stretch in one client (zeep parsing its WSDL on first use, for example) was counted as latency for every probe.
+- **Fix:** the probes run sequentially with a 5 s timeout each, so each latency belongs to one system.
+- **Lesson:** a measurement taken concurrently with other work measures the work too. Identical numbers across unrelated systems are a symptom, not a coincidence.
+
+## D-25: The same React effect, a newer browser (correctness, found during browser inspection, Phase 5)
+- **What failed:** the assistant page rendered blank. `useEffect(() => el?.scrollIntoView(...))` returned the call's result, and in current Chromium `scrollIntoView` returns a Promise. React took it for a cleanup function and threw on unmount.
+- **Fix:** braces around the effect body; an error boundary now keeps a page failure inside that page with a retry, instead of blanking the app.
+- **Lesson:** arrow-function shorthand in effects returns whatever the call returns, and platform APIs change their return types. Type checks passed; only running the page in a real browser found it.
+
+## D-24: A fixed port that another project already owned (environment, found during browser inspection, Phase 5)
+- **What failed:** Vite's default port 5173 was taken on 127.0.0.1 by another local project, while the dashboard bound `::1`. "localhost:5173" reached either app depending on address resolution, and CORS and the Keycloak redirect URIs depend on the exact origin.
+- **Fix:** the dashboard uses port 5180 with `strictPort`, and the API's allowed origin is set explicitly in compose, so a rebuilt default cannot drift from it.
+- **Lesson:** an origin is part of a security configuration (CORS, OAuth redirects). Pin it, and fail loudly when it is unavailable.
+
 ## D-23: An optimistic lock that guarded the wrong thing (correctness, found by the independent reviewer, Phase 4c)
 - **What failed:** the reconciler read an uncertain execution, asked the ERP, and wrote its conclusion only "if the status is still what I read". Meanwhile another run had set NOT_SENT, the user had retried, and the retry was again UNCERTAIN, so the status matched. The stale "not found" then overwrote a retry that had actually created the order (ABA).
 - **Fix:** guard on everything that changes between reads (status, attempt number, timestamp) and drop stale conclusions. The execution's own write is guarded on its attempt, and a discarded outcome is logged.

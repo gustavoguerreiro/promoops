@@ -93,6 +93,20 @@ def delay_reasons(
     return tuple(reasons)
 
 
+def at_risk(
+    reasons: tuple["DelayReason", ...] | list["DelayReason"],
+    expected_delivery: date | None,
+    requested_in_hands: date | None,
+) -> bool:
+    """Spec 5, FR-5-2: open, not yet late, but expected to deliver after the customer's in-hands date."""
+    return (
+        not reasons
+        and expected_delivery is not None
+        and requested_in_hands is not None
+        and expected_delivery > requested_in_hands
+    )
+
+
 def days_late(
     reasons: tuple[DelayReason, ...], expected_ship: date | None, expected_delivery: date | None, today: date
 ) -> int:

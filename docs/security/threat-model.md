@@ -66,6 +66,17 @@ Authenticated employee (any role); compromised or malicious employee; external a
 | X6 | Storage back doors: unauthenticated store components, same-size object swaps, signed URLs in logs | Internals bound to loopback and isolated network; ETag/MD5 + size + type checked before signing; botocore logging silenced; links ≤ 300 s with forced download headers | Implemented (2d) |
 | X5 | Injection text inside upstream business data (ERP notes, carrier events, catalog descriptions) | Returned only as data in fields labelled untrusted; constrained charsets where text is not free-form; no tool can act on it; agent controls in A2 | Implemented (P2 data, P3 agent) |
 
+## Phase 5 dashboard and background-job threats (added 2026-12-11)
+| ID | Threat | Mitigation | Status |
+|---|---|---|---|
+| W1 | A user reads another page's data by calling the API directly | Every dashboard route checks its own scope server-side; navigation hiding is cosmetic; alerts are filtered by the caller's scopes | Implemented (P5) |
+| W2 | A machine identity (agent, MCP client) uses the dashboard API | Dashboard routes require a login client (`azp` ∈ {promoops-web, promoops-e2e-login}) | Implemented (P5) |
+| W3 | Cross-origin reads of the API from a hostile page | CORS allows exactly the dashboard origin, no credentials; tokens are bearer headers, never cookies | Implemented (P5) |
+| W4 | XSS steals tokens from session storage | React escapes all text; no HTML rendering from data; upstream text is shown as text. CSP with Phase 6 packaging | Partially (CSP: P6) |
+| W5 | Open redirect after login via the OIDC `state` | Only same-origin paths starting with `/` are honoured | Implemented (P5) |
+| W6 | Cache serves one user's data to another | Cached entries are ERP reads that every `orders:read` holder may see; keys are built from validated identifiers; authorization runs before the cache | Implemented (P5) |
+| W7 | Retried or concurrent jobs corrupt alert state | Per-job Redis lock with owner-checked release; upserts by `dedupe_key`; a failed run resolves nothing | Implemented (P5) |
+
 ## Residual risks (accepted for now)
 
 - Local Keycloak runs in dev mode over HTTP. TLS termination is a deployment concern ([P6]).

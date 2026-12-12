@@ -2,13 +2,16 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help bootstrap up seed demo agent reconcile test test-e2e lint format typecheck check down clean
+.PHONY: help bootstrap up seed demo agent reconcile jobs web test-web test test-e2e lint format typecheck check down clean
 
 help:
 	@echo "bootstrap  install locked deps, create .env with generated local secrets"
 	@echo "up         build images; start postgres, keycloak, migrations, MCP servers, api, ERP and carrier sims"
 	@echo "seed       load deterministic synthetic data (idempotent)"
 	@echo "demo       run the MCP client demo against the running stack"
+	@echo "jobs       run all background jobs now (monitoring, alerts, integration checks, reconciliation)"
+	@echo "test-web   browser E2E of the dashboard (needs make up, make seed)"
+	@echo "web        start the operations dashboard on http://localhost:5180"
 	@echo "reconcile  resolve uncertain PO executions against the ERP (spec 4c)"
 	@echo "agent      ask the agent a question: make agent Q=\"...\" (scripted provider unless PROMOOPS_AGENT_LLM_MODE=anthropic)"
 	@echo "test       unit + integration + MCP contract tests (needs Docker for Testcontainers)"
@@ -37,6 +40,19 @@ agent:
 
 reconcile:
 	$(COMPOSE) run --rm --no-deps orders-mcp python -m promoops.ops.reconcile
+
+# Run every background job now (they also run on beat's schedule, spec 5).
+jobs:
+	for job in monitor_inventory monitor_orders monitor_shipments check_integrations reconcile_executions; do \
+		$(COMPOSE) exec -T worker celery -A promoops.monitoring.celery_app call promoops.jobs.$$job; done
+
+# Operations dashboard (Vite dev server on http://localhost:5180; spec 5).
+web:
+	cd web && npm ci && npm run dev
+
+# Browser E2E of the dashboard against the running stack (spec 5, FR-5-8). Logs in as the demo users.
+test-web:
+	cd web && npm ci && node --env-file=../.env node_modules/@playwright/test/cli.js test
 
 test:
 	uv run pytest --cov --cov-report=term-missing:skip-covered

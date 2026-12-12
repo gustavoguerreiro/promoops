@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from promoops.db.models import InventoryLevel, ProductVariant, Warehouse
+from promoops.db.models import InventoryLevel, Product, ProductVariant, Warehouse
 
 
 async def get_variant_by_sku(session: AsyncSession, sku: str) -> ProductVariant | None:
@@ -31,4 +31,32 @@ async def list_levels_for_variant(
     )
     if warehouse_codes is not None:
         stmt = stmt.where(Warehouse.code.in_(warehouse_codes))
+    return list((await session.execute(stmt)).scalars().all())
+
+
+async def list_all_levels(
+    session: AsyncSession, *, search: str | None, warehouse_code: str | None, limit: int
+) -> list[InventoryLevel]:
+    """Active variants and warehouses only; `search` is a bound LIKE parameter with wildcards escaped."""
+    stmt = (
+        select(InventoryLevel)
+        .join(InventoryLevel.warehouse)
+        .join(InventoryLevel.variant)
+        .join(ProductVariant.product)
+        .options(
+            joinedload(InventoryLevel.warehouse),
+            joinedload(InventoryLevel.variant).joinedload(ProductVariant.product),
+        )
+        .where(Warehouse.is_active.is_(True), ProductVariant.is_active.is_(True), Product.is_active.is_(True))
+        .order_by(ProductVariant.sku, Warehouse.code)
+        .limit(limit)
+    )
+    if search:
+        escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        stmt = stmt.where(
+            ProductVariant.sku.ilike(pattern, escape="\\") | Product.name.ilike(pattern, escape="\\")
+        )
+    if warehouse_code:
+        stmt = stmt.where(Warehouse.code == warehouse_code)
     return list((await session.execute(stmt)).scalars().all())

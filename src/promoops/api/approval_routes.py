@@ -7,7 +7,7 @@ and only tokens from human login clients are accepted.
 import logging
 import uuid
 from collections.abc import Awaitable, Callable
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Query
 
@@ -44,6 +44,7 @@ def register_approval_routes(
     scoped: Callable[..., Callable[..., Awaitable[Principal]]],
     problem: Callable[..., Exception],
     purchasing: PurchasingService,
+    executions: Callable[[list[uuid.UUID]], Awaitable[dict[uuid.UUID, Any]]] | None = None,
 ) -> None:
     requires_approve = scoped(ORDERS_APPROVE)
 
@@ -57,6 +58,23 @@ def register_approval_routes(
         logger.info("approval_decision_refused", extra=details)
         return problem(_STATUS.get(type(exc), 409), exc.code, exc.message)
 
+    async def with_execution(views: list[ApprovalView]) -> list[ApprovalView]:
+        """Approval history shows what happened next in the ERP (spec 5, FR-5-5)."""
+        if executions is None or not views:
+            return views
+        found = await executions([v.approval_id for v in views])
+        return [
+            v.model_copy(
+                update={
+                    "execution_status": e.status,
+                    "erp_purchase_order_number": e.erp_purchase_order_number,
+                }
+            )
+            if (e := found.get(v.approval_id)) is not None
+            else v
+            for v in views
+        ]
+
     @app.get("/api/v1/approvals", response_model=list[ApprovalView], tags=["approvals"],
              summary="List approval requests (pending by default)")  # fmt: skip
     async def list_approvals(
@@ -65,7 +83,7 @@ def register_approval_routes(
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
     ) -> list[ApprovalView]:
         human(p)
-        return await purchasing.list_approvals(status, limit=limit)
+        return await with_execution(await purchasing.list_approvals(status, limit=limit))
 
     @app.get("/api/v1/approvals/{approval_id}", response_model=ApprovalView, tags=["approvals"])
     async def get_approval(
@@ -73,7 +91,7 @@ def register_approval_routes(
     ) -> ApprovalView:
         human(p)
         try:
-            return await purchasing.get_approval(approval_id)
+            return (await with_execution([await purchasing.get_approval(approval_id)]))[0]
         except PurchasingError as exc:
             raise failure(exc, actor=owner_of(p), approval_id=approval_id, action="read") from None
 

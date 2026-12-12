@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "rules": {
+    "react/jsx-key": "error",
+    "react/only-export-components": "off"
+  },
+  "overrides": [
+    {
+      "files": ["src/pages/approvals.tsx", "src/pages/orders.tsx", "src/pages/assistant.tsx"],
+      "rules": { "react/jsx-key": "off" }
+    }
+  ]
+}

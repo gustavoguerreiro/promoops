@@ -4,6 +4,7 @@ Required values have no defaults on purpose: a service started without them fail
 instead of silently connecting to the wrong database or trusting the wrong issuer.
 """
 
+import re
 from datetime import date
 from functools import lru_cache
 from typing import Self
@@ -90,12 +91,22 @@ class Settings(BaseSettings):
     # --- API ------------------------------------------------------------------------------------
     api_audience: str = "promoops-api"
 
+    # --- Background jobs and caching (spec 5) ---------------------------------------------------
+    redis_url: str = "redis://localhost:6379/0"
+    monitor_interval_seconds: int = Field(default=60, ge=10, le=3600)
+    reconcile_interval_seconds: int = Field(default=120, ge=30, le=3600)
+    dashboard_origins: list[str] = ["http://localhost:5180"]
+
     log_level: str = "INFO"
 
     @model_validator(mode="after")
     def _upstream_budgets_fit_tool_timeouts(self) -> Self:
         """An upstream's worst case must finish before the tool deadline; otherwise the opaque TIMEOUT hides
         the precise upstream error code (review R2b-10)."""
+        for origin in self.dashboard_origins:
+            # Exact http(s) origins only: never "*", "null" or a path (CORS allow-list, review R5-15).
+            if not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?", origin):
+                raise ValueError(f"dashboard origin {origin!r} must be an exact http(s) origin")
         erp = _worst_case_seconds(self.erp_timeout_seconds, self.erp_max_retries, 2.0)
         carrier = _worst_case_seconds(
             self.carrier_timeout_seconds,

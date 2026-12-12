@@ -128,3 +128,14 @@ def test_business_holidays_parse_from_environment(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setenv("PROMOOPS_BUSINESS_HOLIDAYS", '["2026-12-25","2027-01-01"]')
     s = Settings(_env_file=None, database_url="postgresql+asyncpg://x/y", oidc_issuer="i", oidc_jwks_url="j")  # type: ignore[call-arg]
     assert s.business_holidays == [date(2026, 12, 25), date(2027, 1, 1)]
+
+
+@pytest.mark.parametrize(
+    "origin", ["*", "null", "http://localhost:5180/", "javascript:alert(1)", "localhost:5180"]
+)
+def test_dashboard_origins_must_be_exact(origin: str) -> None:
+    from tests.conftest import make_settings
+
+    with pytest.raises(ValueError, match="exact http"):
+        make_settings("postgresql+asyncpg://u:p@db/x", dashboard_origins=[origin])
+    assert make_settings("postgresql+asyncpg://u:p@db/x", dashboard_origins=["http://localhost:5180"])

@@ -22,7 +22,7 @@
 - Images are pinned by tag, not digest. Compose sets no CPU or memory limits.
 
 ## Functional
-- **orders-mcp is not customer-scoped yet:** any `orders:read` token sees every customer's orders. Ownership checks arrive with customer assignments in Phase 4.
+- **Order reads are not customer-scoped:** any `orders:read` holder (sales rep, support agent, ops) sees every customer's orders, through orders-mcp and, since Phase 5, browsable in the dashboard (list, PO lines, totals, PromoOps execution rows). Customer assignments (4b) limit only drafting and approval. Scoping reads needs the customer number on the ERP open-order list and an assignment model for support staff; it is open, not fixed (review R5-03).
 - There is no circuit breaker in front of the ERP: bounded retries and timeouts only (spec 2a §14).
 - zeep parses ERP responses synchronously on the event loop. The 1 MiB response cap bounds the stall, but it is not zero.
 - The simulator's PO 99906 flaky behaviour is per-process state, so its test assumes a fresh simulator per session.
@@ -80,6 +80,19 @@
 - **Reconciliation is run explicitly** (`make reconcile`). Phase 5 schedules it.
 - **Delegated orders tokens** carry `orders:execute` whenever the user's role allows it. Executing needs the UUID of the user's own approved order (review R4c-10).
 - **Lost precision on read-back:** the legacy ERP stores 4-decimal unit prices. Charges are sent as one unit, so lines read back from the ERP still sum to the approved total.
+
+## Background jobs and dashboard (Phase 5)
+- **No PO-to-shipment link:** the synthetic ERP does not carry tracking numbers, so the Orders page looks shipments up by tracking number (or from the open shipment exceptions) rather than showing them on the order. Adding the link would change the SOAP contract, which is outside Phase 5.
+- **Dev server only:** the dashboard runs as a Vite dev server on `http://localhost:5180`. A production build works (`npm run build`), but container packaging, CSP headers and a single bundle split are Phase 6.
+- **Tokens in session storage:** `oidc-client-ts` keeps the access and refresh tokens in `sessionStorage` for the tab's lifetime. An XSS in the dashboard could read them; the app renders no HTML from data (no `dangerouslySetInnerHTML`) and a CSP comes with Phase 6 packaging.
+- **Overview counts come from the last successful job run**, not a live query: they can be up to one schedule interval (60 s) old, and each panel shows its age.
+- **Job metrics are rows, not Prometheus series:** durations and counts live in `job_executions`; metrics export and alerting on them are Phase 6.
+- **Inventory list cap:** the dashboard inventory list returns at most 200 rows; with `low_stock_only` the filter is applied after the cap. The seed has 17 positions, so this does not bite here.
+- **Requester names:** approvals and audit show the requester's subject ID (shortened), not a display name; the API has no user directory endpoint.
+- **The API and the worker share one ERP account**, the same account orders-mcp uses to submit approved POs; the simulator has no read-only user. The API never submits, but its credentials could. The API no longer receives the catalog key. Dashboard reads of ERP and carrier data go through the shared services, not MCP, so they appear in the API's structured request log, not in `tool_invocations` (review R5-04).
+- **Single-flight is per API process:** concurrent cache misses in one process share one ERP scan; several API replicas would each scan once.
+- **History tables have no retention yet:** `job_executions` and `integration_checks` grow by about 10 rows a minute. They are indexed by (name, time); pruning is Phase 6/7 work. LLM-usage daily buckets use UTC dates.
+- **LLM usage page** reports what the run records hold. Scripted runs are labelled simulated and cost nothing; no paid model run has been made (see `live_llm`).
 
 ## Testing
 - Tests that need PostgreSQL are skipped with an explicit reason if Docker is unavailable.

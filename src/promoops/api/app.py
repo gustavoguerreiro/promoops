@@ -6,11 +6,13 @@ It reuses the same InventoryService as the MCP server: there is one implementati
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
@@ -19,7 +21,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from promoops.api.agent_routes import AgentRunner, AgentRunReader, register_agent_routes
 from promoops.api.approval_routes import register_approval_routes
+from promoops.api.dashboard_routes import register_dashboard_routes
+from promoops.cache import ReadThroughCache
 from promoops.config import Settings
+from promoops.dashboard.queries import DashboardQueries
 from promoops.http_middleware import CorrelationIdMiddleware
 from promoops.inventory.schemas import StockAvailabilityQuery, StockAvailabilityResult
 from promoops.inventory.service import (
@@ -28,6 +33,8 @@ from promoops.inventory.service import (
     SkuDiscontinuedError,
 )
 from promoops.log import correlation_id_var
+from promoops.logistics.service import LogisticsService
+from promoops.orders.service import OrdersService
 from promoops.purchasing.service import PurchasingService
 from promoops.security.jwt import JwtValidator, Principal, TokenValidationError
 from promoops.security.scopes import INVENTORY_READ, InsufficientScopeError, require_scopes
@@ -62,6 +69,16 @@ def _insufficient_scope_challenge(missing: frozenset[str]) -> str:
     return f'Bearer error="insufficient_scope", scope="{" ".join(sorted(missing))}"'
 
 
+@dataclass(frozen=True)
+class DashboardDeps:
+    """What the dashboard routes need beyond the inventory service (spec 5)."""
+
+    queries: DashboardQueries
+    cache: ReadThroughCache
+    orders: OrdersService | None = None
+    logistics: LogisticsService | None = None
+
+
 def create_api_app(
     settings: Settings,
     *,
@@ -70,6 +87,7 @@ def create_api_app(
     agent_runner: AgentRunner | None = None,
     agent_reader: AgentRunReader | None = None,
     purchasing: PurchasingService | None = None,
+    dashboard: DashboardDeps | None = None,
 ) -> FastAPI:
     app = FastAPI(
         title="PromoOps API",
@@ -157,7 +175,35 @@ def create_api_app(
         )
 
     if purchasing is not None:
-        register_approval_routes(app, scoped=scoped, problem=ProblemError, purchasing=purchasing)
+        register_approval_routes(
+            app,
+            scoped=scoped,
+            problem=ProblemError,
+            purchasing=purchasing,
+            executions=dashboard.queries.executions_for if dashboard else None,
+        )
+    if dashboard is not None:
+        register_dashboard_routes(
+            app,
+            principal=principal,
+            problem=ProblemError,
+            queries=dashboard.queries,
+            inventory=service,
+            orders=dashboard.orders,
+            upstream_timeout_seconds=settings.orders_tool_timeout_seconds,
+            logistics=dashboard.logistics,
+            cache=dashboard.cache,
+        )
+        # Exactly the dashboard origin(s); credentials are bearer tokens, never cookies.
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.dashboard_origins,
+            allow_methods=["GET", "POST"],
+            allow_headers=["Authorization", "Content-Type", "X-Correlation-ID"],
+            allow_credentials=False,
+            expose_headers=["X-Correlation-ID"],
+            max_age=600,
+        )
 
     app.add_middleware(CorrelationIdMiddleware)
     return app

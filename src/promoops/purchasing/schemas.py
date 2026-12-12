@@ -58,6 +58,8 @@ class ApprovalView(ApprovalRequestView):
         default=True,
         description="The payload hashes to its digest and still matches its draft. Never approve if false.",
     )
+    execution_status: str | None = Field(default=None, description="ERP execution state once approved (4c).")
+    erp_purchase_order_number: str | None = None
 
 
 class ApproveRequest(BaseModel):

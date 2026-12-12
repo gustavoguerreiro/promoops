@@ -5,17 +5,23 @@ import logging
 import os
 
 import httpx
+import redis.asyncio as aioredis
 import uvicorn
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from promoops.agent.__main__ import build_provider
 from promoops.agent.config import AgentSettings
 from promoops.agent.delegation import DelegatedAgentRunner, SqlRunReader
-from promoops.api.app import create_api_app
+from promoops.api.app import DashboardDeps, create_api_app
+from promoops.cache import ReadThroughCache
 from promoops.config import get_settings
+from promoops.dashboard.queries import DashboardQueries
 from promoops.db.session import create_engine, create_session_factory
 from promoops.log import configure_logging
 from promoops.logistics.calendar import BusinessCalendar
+from promoops.logistics.service import LogisticsService
+from promoops.monitoring.wiring import carrier_client, erp_client
+from promoops.orders.service import OrdersService
 from promoops.purchasing.service import PurchasingService
 from promoops.security.jwt import JwksCache, JwtValidator
 
@@ -47,6 +53,25 @@ async def serve() -> None:
             calendar=BusinessCalendar.with_holidays(settings.business_holidays),
             business_time_zone=settings.business_time_zone,
         )
+        # Short timeouts: an unreachable Redis must degrade to a direct read, not hang it (review R5-05).
+        redis_client = aioredis.from_url(  # type: ignore[no-untyped-call]
+            settings.redis_url, socket_connect_timeout=0.3, socket_timeout=0.3
+        )
+        erp = erp_client(settings) if settings.erp_password.get_secret_value() else None
+        carrier = carrier_client(settings) if settings.carrier_api_key.get_secret_value() else None
+        dashboard = DashboardDeps(
+            queries=DashboardQueries(sessions),
+            cache=ReadThroughCache(redis_client),
+            orders=OrdersService(erp, business_time_zone=settings.business_time_zone) if erp else None,
+            logistics=LogisticsService(
+                sessions,
+                carrier,
+                calendar=BusinessCalendar.with_holidays(settings.business_holidays),
+                business_time_zone=settings.business_time_zone,
+            )
+            if carrier
+            else None,
+        )
         app = create_api_app(
             settings,
             session_factory=sessions,
@@ -54,6 +79,7 @@ async def serve() -> None:
             agent_runner=runner,
             agent_reader=reader,
             purchasing=purchasing,
+            dashboard=dashboard,
         )
         config = uvicorn.Config(
             app,

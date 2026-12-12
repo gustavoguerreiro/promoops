@@ -10,6 +10,8 @@ from promoops.inventory import repository
 from promoops.inventory.domain import WarehouseStock, decide_availability, is_stale
 from promoops.inventory.schemas import (
     AllocationLine,
+    InventoryLevelsResult,
+    InventoryLevelView,
     StockAvailabilityQuery,
     StockAvailabilityResult,
     WarehouseAvailability,
@@ -141,4 +143,50 @@ class InventoryService:
             stale_data=bool(stale_codes),
             source_system=SOURCE_SYSTEM,
             notes=notes,
+        )
+
+    async def list_levels(
+        self,
+        *,
+        search: str | None = None,
+        warehouse_code: str | None = None,
+        low_stock_only: bool = False,
+        limit: int = 200,
+    ) -> InventoryLevelsResult:
+        """Stock per SKU and warehouse for the dashboard and the inventory monitor (spec 5).
+        Search is a bound parameter matched against SKU and product name, never interpolated."""
+        now = self._clock()
+        async with self._session_factory() as session:
+            rows = await repository.list_all_levels(session, search=search, warehouse_code=warehouse_code,
+                                                    limit=limit + 1)  # fmt: skip
+        views: list[InventoryLevelView] = []
+        for lvl in rows:
+            stock = WarehouseStock(
+                warehouse_code=lvl.warehouse.code,
+                on_hand=lvl.quantity_on_hand,
+                reserved=lvl.quantity_reserved,
+                safety_stock=lvl.safety_stock,
+                last_updated_at=lvl.last_updated_at,
+            )
+            if low_stock_only and not stock.below_safety_stock:
+                continue
+            views.append(
+                InventoryLevelView(
+                    sku=lvl.variant.sku,
+                    product_name=lvl.variant.product.name,
+                    color=lvl.variant.color,
+                    warehouse_code=lvl.warehouse.code,
+                    warehouse_name=lvl.warehouse.name,
+                    on_hand=stock.on_hand,
+                    reserved=stock.reserved,
+                    available_to_promise=stock.available_to_promise,
+                    safety_stock=stock.safety_stock,
+                    allocatable=stock.allocatable,
+                    below_safety_stock=stock.below_safety_stock,
+                    last_updated_at=stock.last_updated_at,
+                    is_stale=is_stale(stock.last_updated_at, now, self._stale_after),
+                )
+            )
+        return InventoryLevelsResult(
+            levels=views[:limit], truncated=len(rows) > limit, source_system=SOURCE_SYSTEM, retrieved_at=now
         )
