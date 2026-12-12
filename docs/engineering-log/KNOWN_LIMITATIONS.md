@@ -83,16 +83,23 @@
 
 ## Background jobs and dashboard (Phase 5)
 - **No PO-to-shipment link:** the synthetic ERP does not carry tracking numbers, so the Orders page looks shipments up by tracking number (or from the open shipment exceptions) rather than showing them on the order. Adding the link would change the SOAP contract, which is outside Phase 5.
-- **Dev server only:** the dashboard runs as a Vite dev server on `http://localhost:5180`. A production build works (`npm run build`), but container packaging, CSP headers and a single bundle split are Phase 6.
-- **Tokens in session storage:** `oidc-client-ts` keeps the access and refresh tokens in `sessionStorage` for the tab's lifetime. An XSS in the dashboard could read them; the app renders no HTML from data (no `dangerouslySetInnerHTML`) and a CSP comes with Phase 6 packaging.
+- **Dashboard bundle:** one JavaScript bundle (about 600 kB before compression); route-level code splitting is not done.
+- **Tokens in session storage:** `oidc-client-ts` keeps the access and refresh tokens in `sessionStorage` for the tab's lifetime. An XSS in the dashboard could read them. Mitigations: the app renders no HTML from data (no `dangerouslySetInnerHTML`), and since 6a the container sends a strict CSP (`script-src 'self'`, exact `connect-src`). `style-src` allows inline styles, which the UI components set.
 - **Overview counts come from the last successful job run**, not a live query: they can be up to one schedule interval (60 s) old, and each panel shows its age.
-- **Job metrics are rows, not Prometheus series:** durations and counts live in `job_executions`; metrics export and alerting on them are Phase 6.
 - **Inventory list cap:** the dashboard inventory list returns at most 200 rows; with `low_stock_only` the filter is applied after the cap. The seed has 17 positions, so this does not bite here.
 - **Requester names:** approvals and audit show the requester's subject ID (shortened), not a display name; the API has no user directory endpoint.
 - **The API and the worker share one ERP account**, the same account orders-mcp uses to submit approved POs; the simulator has no read-only user. The API never submits, but its credentials could. The API no longer receives the catalog key. Dashboard reads of ERP and carrier data go through the shared services, not MCP, so they appear in the API's structured request log, not in `tool_invocations` (review R5-04).
 - **Single-flight is per API process:** concurrent cache misses in one process share one ERP scan; several API replicas would each scan once.
 - **History tables have no retention yet:** `job_executions` and `integration_checks` grow by about 10 rows a minute. They are indexed by (name, time); pruning is Phase 6/7 work. LLM-usage daily buckets use UTC dates.
 - **LLM usage page** reports what the run records hold. Scripted runs are labelled simulated and cost nothing; no paid model run has been made (see `live_llm`).
+
+## Observability (Phase 6a)
+- **Local stack only, in memory:** Prometheus keeps 2 days in tmpfs, and Jaeger keeps traces in memory. Both lose their data on restart. There are no alerting rules or Alertmanager; the dashboards and runbooks are for a person looking.
+- **Tracing is opt-in** (`make obs-up`). Without it, logs carry correlation IDs only.
+- **No worker SQL spans:** the worker creates a database engine per run, which the SQLAlchemy instrumentor cannot attach to repeatedly. Its spans cover Celery tasks and upstream HTTP calls.
+- **MCP transport rejections are not traced:** the MCP client's HTTP stack sends no `traceparent`; traces join through the MCP `_meta` field, after authentication. Those rejections still appear in the metrics (`promoops_auth_failures_total`) and in the servers' logs.
+- **Redaction is pattern-based:** the span exporter masks this domain's identifier shapes (PO, tracking, customer, factory order numbers, UUIDs) and drops URLs and client attributes. A new kind of identifier needs a new pattern.
+- **Auth-failure metrics count by status:** any 403, including a business refusal such as self-approval, counts as `forbidden`. The API logs the stable code of each refusal.
 
 ## Testing
 - Tests that need PostgreSQL are skipped with an explicit reason if Docker is unavailable.

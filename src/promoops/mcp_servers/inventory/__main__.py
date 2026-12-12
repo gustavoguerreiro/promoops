@@ -6,6 +6,7 @@ import os
 import httpx
 import uvicorn
 
+from promoops import telemetry
 from promoops.config import get_settings
 from promoops.db.session import create_engine, create_session_factory
 from promoops.log import configure_logging
@@ -17,11 +18,13 @@ from promoops.security.mcp_auth import McpJwtTokenVerifier
 async def serve() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
+    telemetry.setup_from_settings("inventory-mcp", settings)
     engine = create_engine(
         settings.database_url.get_secret_value(),
         statement_timeout_ms=settings.db_statement_timeout_ms,
         pool_size=settings.db_pool_size,
     )
+    telemetry.instrument_engine(engine)
     async with httpx.AsyncClient() as jwks_http:
         validator = JwtValidator(
             issuer=settings.oidc_issuer,

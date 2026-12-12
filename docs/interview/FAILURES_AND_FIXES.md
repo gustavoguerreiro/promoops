@@ -45,6 +45,11 @@ Every entry below actually happened in this repository, with the evidence named.
 - **What failed:** `ZoneInfo("America/New_York")` raised `ZoneInfoNotFoundError` on Windows, which has no system tz database.
 - **Fix:** depend on `tzdata` in both the application and the simulator.
 
+## D-28: A label name that Prometheus already owned (observability, found by the independent reviewer, Phase 6a)
+- **What failed:** the job metrics used a label called `job`. Prometheus reserves `job` for the scrape target, so it silently renamed ours to `exported_job`. The dashboard's per-job panels collapsed into one series, and a runbook query for the reconciliation job always returned nothing, which would tell an operator that reconciliation never ran.
+- **Fix:** the label is `job_name`. A unit test forbids `job` on any family, and the E2E now evaluates every dashboard expression and checks the per-job split.
+- **Lesson:** "the metric has data" is not "the panel is right". Test the queries people will read, not just the series behind them.
+
 ## D-27: Two navigations, one of them a transition (correctness, found by re-checking in the browser after the review, Phase 5)
 - **What failed:** after sign-in the dashboard always opened the overview, never the page the user started from. A log line showed the right target and the navigation call. But React Router v7 runs navigations as transitions, while the "signed in" state update is urgent: the app rendered first, still at `/callback`, whose route redirected to `/` and won.
 - **Fix:** the callback route renders nothing and the auth provider's navigation completes. A Playwright test covers it, and putting the redirect back makes that test fail.

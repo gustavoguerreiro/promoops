@@ -223,6 +223,10 @@ class DashboardQueries:
                 )
         return out
 
+    async def count_pending(self) -> int:
+        """For the `promoops_pending_approvals` gauge (spec 6a)."""
+        return await self.pending_approvals(datetime.now(UTC))
+
     async def pending_approvals(self, now: datetime) -> int:
         stmt = select(func.count()).where(
             ApprovalRequest.status == "PENDING", ApprovalRequest.expires_at > now

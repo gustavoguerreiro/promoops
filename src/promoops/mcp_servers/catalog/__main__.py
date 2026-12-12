@@ -7,6 +7,7 @@ import sys
 import httpx
 import uvicorn
 
+from promoops import telemetry
 from promoops.catalog.assets import AssetService
 from promoops.catalog.service import CatalogService
 from promoops.config import get_settings
@@ -23,6 +24,7 @@ from promoops.security.mcp_auth import McpJwtTokenVerifier
 async def serve() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
+    telemetry.setup_from_settings("catalog-mcp", settings)
     if not settings.catalog_api_key.get_secret_value():
         sys.exit("PROMOOPS_CATALOG_API_KEY is required for catalog-mcp")  # no silent mock mode
     if not (settings.storage_access_key and settings.storage_secret_key.get_secret_value()):
@@ -32,6 +34,7 @@ async def serve() -> None:
         statement_timeout_ms=settings.db_statement_timeout_ms,
         pool_size=settings.db_pool_size,
     )
+    telemetry.instrument_engine(engine)
     catalog = CatalogClient(
         endpoint_url=settings.catalog_graphql_url,
         api_key=settings.catalog_api_key,

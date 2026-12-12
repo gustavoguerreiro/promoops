@@ -19,6 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from promoops import telemetry
 from promoops.api.agent_routes import AgentRunner, AgentRunReader, register_agent_routes
 from promoops.api.approval_routes import register_approval_routes
 from promoops.api.dashboard_routes import register_dashboard_routes
@@ -123,6 +124,10 @@ def create_api_app(
 
     @app.exception_handler(ProblemError)
     async def _problem_handler(_: Request, exc: ProblemError) -> JSONResponse:
+        if exc.status in (401, 403):
+            # The stable code tells an operator why; the metric only counts by status (runbook:
+            # elevated authorization failures).
+            logger.info("api_request_refused", extra={"status": exc.status, "error_code": exc.code})
         return _problem(exc.status, exc.code, exc.detail, exc.headers)
 
     @app.exception_handler(RequestValidationError)
@@ -206,4 +211,5 @@ def create_api_app(
         )
 
     app.add_middleware(CorrelationIdMiddleware)
+    telemetry.instrument_app(app)
     return app

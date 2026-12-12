@@ -10,11 +10,14 @@ every job is idempotent. See the runbook in specs/features/5-background-and-dash
 """
 
 import asyncio
+import os
 from typing import Any
 
 import redis.asyncio as aioredis
 from celery import Celery, Task
+from celery.signals import worker_init, worker_process_init, worker_process_shutdown
 
+from promoops import telemetry
 from promoops.config import get_settings
 from promoops.log import configure_logging
 from promoops.monitoring.jobs import JOB_NAMES, LOCK_TTL_SECONDS, JobRunner, RedisJobLock, TransientJobError
@@ -54,6 +57,46 @@ app.conf.update(
 @app.on_after_configure.connect
 def _logging(**_: Any) -> None:
     configure_logging(settings.log_level)
+
+
+@worker_init.connect
+def _metrics(**_: Any) -> None:
+    # Main process: serve the merged metrics of all prefork children (PROMETHEUS_MULTIPROC_DIR).
+    telemetry.setup(
+        "worker",
+        metrics_port=settings.metrics_port,
+        bind_host=os.environ.get("PROMOOPS_BIND_HOST", "127.0.0.1"),
+        tracing_enabled=False,
+        otlp_endpoint=settings.otlp_endpoint,
+    )
+
+
+@worker_process_init.connect
+def _tracing(**_: Any) -> None:
+    # Each child process gets its own tracer provider (exporters do not survive fork).
+    telemetry.setup(
+        "worker",
+        metrics_port=0,
+        bind_host="",
+        tracing_enabled=settings.tracing_enabled,
+        otlp_endpoint=settings.otlp_endpoint,
+        start_metrics=False,
+    )
+    if telemetry.tracing_enabled():
+        from opentelemetry.instrumentation.celery import CeleryInstrumentor
+
+        CeleryInstrumentor().instrument()
+
+
+@worker_process_shutdown.connect
+def _child_exit(pid: int | None = None, **_: Any) -> None:
+    # Children leave with os._exit: no atexit hooks, so buffered spans are flushed here, and the child's
+    # metric files are marked dead so the merged view stays bounded (review R6a-04/11).
+    telemetry.flush()
+    if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+        from prometheus_client import multiprocess
+
+        multiprocess.mark_process_dead(pid or os.getpid())
 
 
 async def _run(job_name: str, task_id: str | None) -> dict[str, Any]:

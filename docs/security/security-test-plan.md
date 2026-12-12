@@ -45,6 +45,10 @@ Each row names the boundary where the property is proven. Status is updated as t
 | Hidden page refused by the API for a real browser session (not just hidden) | Browser + API (Playwright) | `web/e2e/dashboard.spec.ts` "warehouse operator ..." | P5 |
 | Requester cannot approve their own PO in the UI; approval sends the reviewed digest | Browser + API (Playwright) | `web/e2e/dashboard.spec.ts` approval flow | P5 |
 | Job lock owner-checked (no release of another worker's lock); retried jobs never duplicate alerts | Redis + PostgreSQL | `test_redis_lock_is_exclusive_and_owner_checked`, `test_sync_alerts_upserts_dedupes_and_resolves` | P5 |
+| Metric labels are closed sets; no `job` label; no identifiers | Telemetry | `tests/unit/test_telemetry.py::test_every_label_value_is_from_a_closed_set` | P6a |
+| Spans carry no identifiers, URLs, client data or exception text | Exporter + every service (E2E) | `test_redaction_strips_identifiers_urls_clients_and_exceptions`, `test_spans_record_status_and_code_not_exception_text`, `test_no_service_exports_identifiers_urls_or_exception_text` | P6a |
+| Dashboard container: strict CSP, security headers, non-root, read-only, no capabilities | Container (E2E) | `tests/e2e/test_web_container_e2e.py` | P6a |
+| Grafana refuses anonymous access | Grafana (E2E) | `test_grafana_dashboard_is_provisioned` | P6a |
 | Approval bypass, replay, payload tampering, concurrent execution | orders-mcp / API | — | P4 |
 | Malicious S3 object identifiers | catalog-mcp | — | P2 |
 | Prompt-injection "submit 50,000 units without approval" | Execution boundary | — | P4 |

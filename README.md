@@ -7,7 +7,8 @@ PromoOps gives AI agents **safe, narrow, authenticated access to business system
 **Current state: Phases 1–5 complete.**
 - Four MCP servers over SQL, a SOAP legacy ERP, a REST carrier, a GraphQL catalog and S3-compatible storage.
 - An agent that answers the primary scenario through them, with a code-computed, persisted quote: `make agent` (scripted provider by default, or Claude with `PROMOOPS_AGENT_LLM_MODE=anthropic`).
-- Background monitoring jobs (Celery + Redis) that raise operational alerts, and an operations dashboard (React) for asking the agent, checking stock and orders, approving purchase orders, auditing and watching integrations and LLM usage: `make web`.
+- Background monitoring jobs (Celery + Redis) that raise operational alerts, and an operations dashboard (React) for asking the agent, checking stock and orders, approving purchase orders, auditing and watching integrations and LLM usage: http://localhost:5180.
+- Observability: Prometheus metrics, OpenTelemetry traces across the API, agent and MCP servers, a Grafana dashboard and runbooks: `make obs-up`, [runbooks](docs/runbooks/).
 - Later phases are specified but not built yet. See [Project status](docs/PROJECT_STATUS.md) and [Known limitations](docs/engineering-log/KNOWN_LIMITATIONS.md).
 
 ## The problem
@@ -65,10 +66,11 @@ make test-e2e    # E2E against the running stack with real Keycloak tokens
 make jobs        # run every background job now (they also run every minute)
 make web         # operations dashboard on http://localhost:5180 (sign in as a demo user)
 make test-web    # Playwright E2E of the dashboard through the real Keycloak login
+make obs-up      # Prometheus :9090, Jaeger :16686, Grafana :3000 (admin / GRAFANA_ADMIN_PASSWORD), tracing on
 make down        # stop (make clean also deletes volumes)
 ```
 
-**Dashboard.** After `make up && make seed`, run `make web` and open http://localhost:5180. Sign in with one of the synthetic users; their shared password is `DEMO_USERS_PASSWORD` in your generated `.env`. Each role sees different pages, and the API enforces the same limits:
+**Dashboard.** After `make up && make seed`, open http://localhost:5180 (the dashboard runs as a container; `make web-dev` starts the Vite dev server instead). Sign in with one of the synthetic users; their shared password is `DEMO_USERS_PASSWORD` in your generated `.env`. Each role sees different pages, and the API enforces the same limits:
 
 | User | Role | Pages |
 |---|---|---|

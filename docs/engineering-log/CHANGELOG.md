@@ -1,5 +1,23 @@
 # Engineering Changelog
 
+## 2026-12-12: Phase 6a (observability and the complete container deployment)
+- **Spec:** `specs/features/6a-observability-and-containers.md`.
+- **Implemented:**
+  - Prometheus metrics on an internal port in every Python service: HTTP, MCP tools, upstream integrations, auth failures, cache, jobs, pending approvals, agent runs, LLM tokens and cost. Labels are closed sets; the worker uses multiprocess mode.
+  - Opt-in OpenTelemetry traces through a redacting exporter: FastAPI spans by route template, MCP SDK spans, httpx, SQLAlchemy, Celery, and agent run, model turn and tool spans. One agent run is one trace across the API and the four MCP servers. Trace IDs appear in the JSON logs.
+  - Compose profile `observability` (Prometheus, Jaeger, Grafana with a provisioned 22-panel dashboard); `make obs-up`.
+  - Dashboard container: Node build → unprivileged nginx, strict CSP and security headers, read-only, served by `make up` on :5180.
+  - Seven runbooks in `docs/runbooks/`.
+- **Inspected:** the container dashboard showed no CSP violations; Grafana was checked in the browser. Found and fixed fractional "count" panels.
+- **Review:** 12 findings (`docs/reviews/phase-6a-review.md`), including the `job` label collision (D-28) and identifiers in exported spans. All 12 were fixed or aligned.
+- **Verification:**
+  - `make lint` / `make typecheck`: clean.
+  - `make test`: 696 passed.
+  - Fresh install (`make clean && make obs-up && make seed`): 19 services healthy.
+  - `make test-e2e`: 71 passed (including observability and container).
+  - `make test-web`: 10 passed, against the container.
+  - `make demo`: complete.
+
 ## 2026-12-11: Phase 5 (background jobs, operational alerts, Redis cache, operations dashboard)
 - **Spec:** `specs/features/5-background-and-dashboard.md` (with a jobs runbook, §9).
 - **Implemented:**

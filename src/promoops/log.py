@@ -8,6 +8,8 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
+from promoops.telemetry import current_trace_ids
+
 correlation_id_var: ContextVar[str | None] = ContextVar("correlation_id", default=None)
 
 # Bearer tokens, JWT-looking strings and `key=value` secrets are scrubbed from every message.
@@ -67,6 +69,8 @@ class JsonFormatter(logging.Formatter):
         }
         if (cid := correlation_id_var.get()) is not None:
             payload["correlation_id"] = cid
+        if (ids := current_trace_ids()) is not None:
+            payload["trace_id"], payload["span_id"] = ids
         for key, value in record.__dict__.items():
             if key not in _STANDARD_ATTRS and not key.startswith("_"):
                 payload[key] = _redact_value(key, value)

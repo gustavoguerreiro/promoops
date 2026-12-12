@@ -99,6 +99,12 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
 
+    # Observability (spec 6a). Metrics are served on their own internal port; 0 disables the server
+    # (the default for processes started on a developer's host, where several would collide).
+    metrics_port: int = Field(default=0, ge=0, le=65535)
+    tracing_enabled: bool = False
+    otlp_endpoint: str = "http://localhost:4318"
+
     @model_validator(mode="after")
     def _upstream_budgets_fit_tool_timeouts(self) -> Self:
         """An upstream's worst case must finish before the tool deadline; otherwise the opaque TIMEOUT hides

@@ -1,0 +1,18 @@
+# Prometheus for the local stack (spec 6a). Every Python service serves /metrics on the internal port 9464,
+# which is never published to the host.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: promoops
+    static_configs:
+      - targets: ["api:9464"]
+        labels: { component: api }
+      - targets: ["inventory-mcp:9464", "orders-mcp:9464", "logistics-mcp:9464", "catalog-mcp:9464"]
+        labels: { component: mcp }
+      - targets: ["worker:9464"]
+        labels: { component: worker }
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

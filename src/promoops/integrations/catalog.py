@@ -18,6 +18,7 @@ import httpx
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, SecretStr, ValidationError
 from pydantic.alias_generators import to_camel
 
+from promoops import telemetry
 from promoops.catalog.domain import (
     CatalogProduct,
     CatalogSkuNotFoundError,
@@ -270,6 +271,7 @@ class CatalogClient:
         raise last
 
     def _log(self, operation: str, attempt: int, outcome: str, started: float) -> None:
+        telemetry.record_integration("catalog_graphql", outcome, time.perf_counter() - started)
         logger.info(
             "catalog_call",
             extra={

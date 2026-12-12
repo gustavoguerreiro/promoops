@@ -18,6 +18,7 @@ from typing import Annotated, Any, Literal, TypeVar
 import httpx
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
+from promoops import telemetry
 from promoops.errors import DomainError
 from promoops.integrations.resilience import (
     IDENTITY_ENCODING,
@@ -216,6 +217,7 @@ class CarrierClient:
         raise last
 
     def _log(self, path: str, attempt: int, outcome: str, started: float) -> None:
+        telemetry.record_integration("carrier_api", outcome, time.perf_counter() - started)
         logger.info(
             "carrier_call",
             extra={

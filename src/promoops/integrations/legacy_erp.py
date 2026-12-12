@@ -25,6 +25,7 @@ from zeep import exceptions as zeep_exc
 from zeep.proxy import AsyncServiceProxy
 from zeep.transports import AsyncTransport
 
+from promoops import telemetry
 from promoops.errors import DomainError
 from promoops.integrations.resilience import (
     IDENTITY_ENCODING,
@@ -200,6 +201,7 @@ class LegacyErpClient:
             started = time.perf_counter()
             try:
                 result = await self._attempt(operation, params)
+                telemetry.record_integration("legacy_erp", "ok", time.perf_counter() - started)
                 logger.info(
                     "erp_call",
                     extra={
@@ -212,6 +214,7 @@ class LegacyErpClient:
                 return result
             except _Retryable as retryable:
                 last = retryable.error
+                telemetry.record_integration("legacy_erp", last.code, time.perf_counter() - started)
                 logger.warning(
                     "erp_call",
                     extra={

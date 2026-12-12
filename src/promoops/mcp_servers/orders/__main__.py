@@ -8,6 +8,7 @@ from pathlib import Path
 import httpx
 import uvicorn
 
+from promoops import telemetry
 from promoops.config import get_settings
 from promoops.db.session import create_engine, create_session_factory
 from promoops.integrations.legacy_erp import LegacyErpClient
@@ -25,6 +26,7 @@ from promoops.security.mcp_auth import McpJwtTokenVerifier
 async def serve() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
+    telemetry.setup_from_settings("orders-mcp", settings)
     if not settings.erp_password.get_secret_value():
         # Fail fast and explicitly: never start in a degraded "mock" mode (CLAUDE.md, no silent fallbacks).
         sys.exit("PROMOOPS_ERP_PASSWORD is required for orders-mcp")
@@ -33,6 +35,7 @@ async def serve() -> None:
         statement_timeout_ms=settings.db_statement_timeout_ms,
         pool_size=settings.db_pool_size,
     )
+    telemetry.instrument_engine(engine)
     erp = LegacyErpClient(
         wsdl_path=Path(settings.erp_wsdl_path),
         endpoint_url=settings.erp_endpoint_url,

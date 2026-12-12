@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help bootstrap up seed demo agent reconcile jobs web test-web test test-e2e lint format typecheck check down clean
+.PHONY: help bootstrap up seed demo agent reconcile jobs web web-dev obs-up obs-down test-web test test-e2e lint format typecheck check down clean
 
 help:
 	@echo "bootstrap  install locked deps, create .env with generated local secrets"
@@ -11,7 +11,8 @@ help:
 	@echo "demo       run the MCP client demo against the running stack"
 	@echo "jobs       run all background jobs now (monitoring, alerts, integration checks, reconciliation)"
 	@echo "test-web   browser E2E of the dashboard (needs make up, make seed)"
-	@echo "web        start the operations dashboard on http://localhost:5180"
+	@echo "web        the operations dashboard (container) is on http://localhost:5180; web-dev runs Vite"
+	@echo "obs-up     start Prometheus, Jaeger and Grafana and turn tracing on (obs-down to stop)"
 	@echo "reconcile  resolve uncertain PO executions against the ERP (spec 4c)"
 	@echo "agent      ask the agent a question: make agent Q=\"...\" (scripted provider unless PROMOOPS_AGENT_LLM_MODE=anthropic)"
 	@echo "test       unit + integration + MCP contract tests (needs Docker for Testcontainers)"
@@ -44,11 +45,24 @@ reconcile:
 # Run every background job now (they also run on beat's schedule, spec 5).
 jobs:
 	for job in monitor_inventory monitor_orders monitor_shipments check_integrations reconcile_executions; do \
-		$(COMPOSE) exec -T worker celery -A promoops.monitoring.celery_app call promoops.jobs.$$job; done
+		$(COMPOSE) exec -T worker env -u PROMETHEUS_MULTIPROC_DIR celery -A promoops.monitoring.celery_app call promoops.jobs.$$job; done
 
 # Operations dashboard (Vite dev server on http://localhost:5180; spec 5).
 web:
+	@echo "The dashboard container runs with the stack (make up): http://localhost:5180"
+
+# Vite dev server with hot reload; stops the dashboard container first, they share port 5180.
+web-dev:
+	$(COMPOSE) stop web
 	cd web && npm ci && npm run dev
+
+# Observability stack (spec 6a): Prometheus :9090, Jaeger :16686, Grafana :3000 (admin / GRAFANA_ADMIN_PASSWORD).
+obs-up:
+	PROMOOPS_TRACING=true $(COMPOSE) --profile observability up -d --build --wait
+
+obs-down:
+	$(COMPOSE) --profile observability stop prometheus jaeger grafana
+	$(COMPOSE) up -d --wait
 
 # Browser E2E of the dashboard against the running stack (spec 5, FR-5-8). Logs in as the demo users.
 test-web:
@@ -74,7 +88,7 @@ typecheck:
 check: lint typecheck test
 
 down:
-	$(COMPOSE) down
+	$(COMPOSE) --profile observability --profile tools down
 
 clean:
-	$(COMPOSE) down -v
+	$(COMPOSE) --profile observability --profile tools down -v

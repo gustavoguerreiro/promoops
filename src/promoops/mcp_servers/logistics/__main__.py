@@ -7,6 +7,7 @@ import sys
 import httpx
 import uvicorn
 
+from promoops import telemetry
 from promoops.config import get_settings
 from promoops.db.session import create_engine, create_session_factory
 from promoops.integrations.carrier import CarrierClient
@@ -22,6 +23,7 @@ from promoops.security.mcp_auth import McpJwtTokenVerifier
 async def serve() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
+    telemetry.setup_from_settings("logistics-mcp", settings)
     if not settings.carrier_api_key.get_secret_value():
         sys.exit("PROMOOPS_CARRIER_API_KEY is required for logistics-mcp")  # no silent mock mode
     engine = create_engine(
@@ -29,6 +31,7 @@ async def serve() -> None:
         statement_timeout_ms=settings.db_statement_timeout_ms,
         pool_size=settings.db_pool_size,
     )
+    telemetry.instrument_engine(engine)
     carrier = CarrierClient(
         base_url=settings.carrier_base_url,
         api_key=settings.carrier_api_key,

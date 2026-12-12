@@ -1,6 +1,6 @@
 # Deployment Specification
 
-## Local (Phase 1, implemented)
+## Local (Phases 1–6a, implemented)
 
 `docker compose` services:
 
@@ -20,6 +20,14 @@
 | object-storage | chrislusf/seaweedfs:4.57 | 8333 | S3 API for product assets (ADR-0008); identities rendered from generated secrets at start; app identity is read-only |
 | storage-seed (profile `tools`) | promoops image | — | One-shot upload of synthetic assets with the admin identity (`make seed`) |
 | api | promoops image | 8000 | FastAPI |
+| redis | redis:7.4-alpine | — | Celery broker, job locks, dashboard cache (Phase 5; `noeviction`) |
+| worker / beat | promoops image | — | Celery background jobs and their schedule (Phase 5); worker metrics are multiprocess |
+| web | promoops-web image (`web/Dockerfile`) | 5180 | Operations dashboard: static build behind unprivileged nginx with a strict CSP (Phase 6a) |
+| prometheus (profile `observability`) | prom/prometheus:v3.17.0 | 9090 | Scrapes every Python service's internal `:9464/metrics` |
+| jaeger (profile `observability`) | jaegertracing/jaeger:2.23.0 | 16686 | OTLP receiver (4318, internal) and trace UI; in-memory |
+| grafana (profile `observability`) | grafana/grafana:13.3.3 | 3000 | Provisioned Prometheus/Jaeger datasources and the "PromoOps operations" dashboard; login required |
+
+Every host port binds to 127.0.0.1. `/metrics` (port 9464) is never published to the host. Tracing is off unless the stack is started with `make obs-up` (`PROMOOPS_TRACING=true`).
 
 There is one application image (`Dockerfile`) with one entrypoint per service. That is justified because all services share the `promoops` package. Separate images per service can be introduced when the dependency footprints diverge (e.g. the SOAP simulator) — see ADR-0001.
 

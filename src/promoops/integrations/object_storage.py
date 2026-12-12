@@ -10,6 +10,7 @@
 import asyncio
 import logging
 import re
+import time
 from dataclasses import dataclass
 
 import boto3
@@ -24,6 +25,7 @@ from botocore.exceptions import (
 )
 from pydantic import SecretStr
 
+from promoops import telemetry
 from promoops.errors import DomainError
 
 logger = logging.getLogger(__name__)
@@ -98,19 +100,27 @@ class ObjectStorage:
     async def head(self, key: str) -> ObjectHead | None:
         """Object metadata, or None if the object does not exist."""
         self._check_key(key)
+        started = time.perf_counter()
         try:
             response = await asyncio.to_thread(self._internal.head_object, Bucket=self._bucket, Key=key)
         except ClientError as exc:
             status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
             if status == 404:
+                telemetry.record_integration("object_storage", "ok", time.perf_counter() - started)
                 return None
+            telemetry.record_integration("object_storage", "STORAGE_ERROR", time.perf_counter() - started)
             logger.error("storage_head_failed", extra={"status": status})
             raise StorageError("The object store rejected the request.") from None
         except (ConnectionError, ConnectTimeoutError, ReadTimeoutError, ConnectionClosedError):
+            telemetry.record_integration(
+                "object_storage", "STORAGE_UNAVAILABLE", time.perf_counter() - started
+            )
             raise StorageUnavailableError("The object store is unreachable.") from None
         except BotoCoreError:
+            telemetry.record_integration("object_storage", "STORAGE_ERROR", time.perf_counter() - started)
             logger.error("storage_client_error")
             raise StorageError("The object store request failed.") from None
+        telemetry.record_integration("object_storage", "ok", time.perf_counter() - started)
         etag = response.get("ETag")
         return ObjectHead(
             size_bytes=int(response["ContentLength"]),

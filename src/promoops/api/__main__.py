@@ -1,6 +1,7 @@
 """Entrypoint: ``python -m promoops.api`` (or ``promoops-api``)."""
 
 import asyncio
+import contextlib
 import logging
 import os
 
@@ -9,6 +10,7 @@ import redis.asyncio as aioredis
 import uvicorn
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from promoops import telemetry
 from promoops.agent.__main__ import build_provider
 from promoops.agent.config import AgentSettings
 from promoops.agent.delegation import DelegatedAgentRunner, SqlRunReader
@@ -29,11 +31,13 @@ from promoops.security.jwt import JwksCache, JwtValidator
 async def serve() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
+    telemetry.setup_from_settings("api", settings)
     engine = create_engine(
         settings.database_url.get_secret_value(),
         statement_timeout_ms=settings.db_statement_timeout_ms,
         pool_size=settings.db_pool_size,
     )
+    telemetry.instrument_engine(engine)
     async with httpx.AsyncClient() as jwks_http:
         validator = JwtValidator(
             issuer=settings.oidc_issuer,
@@ -90,7 +94,13 @@ async def serve() -> None:
             timeout_graceful_shutdown=10,
         )
         try:
-            await uvicorn.Server(config).serve()
+            refresher = asyncio.create_task(telemetry.refresh_forever(dashboard.queries.count_pending))
+            try:
+                await uvicorn.Server(config).serve()
+            finally:
+                refresher.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await refresher  # stopped before the engine it queries is disposed (review R6a-08)
         finally:
             await engine.dispose()
 

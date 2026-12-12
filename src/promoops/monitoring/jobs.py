@@ -20,6 +20,7 @@ from sqlalchemy import case, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from promoops import telemetry
 from promoops.db.models import IntegrationCheck, JobExecution, OperationalAlert
 from promoops.errors import DomainError
 from promoops.monitoring.rules import (
@@ -117,6 +118,7 @@ class JobRunner:
         token = await self._lock.acquire(job_name, self._ttl)
         if token is None:
             await self._record(job_name, task_id, "SKIPPED_LOCKED", started, None, {}, finished=started)
+            telemetry.record_job(job_name, "SKIPPED_LOCKED", None)
             return JobOutcome(job_name, "SKIPPED_LOCKED", None, {})
         await self._close_abandoned(job_name, started)
         record_id = await self._record(job_name, task_id, "RUNNING", started, None, {})
@@ -137,6 +139,7 @@ class JobRunner:
             status, code = "FAILED", "INTERNAL_ERROR"
         finally:
             await self._finish(record_id, status, code, summary, int((time.perf_counter() - perf) * 1000))
+            telemetry.record_job(job_name, status, time.perf_counter() - perf)
             await self._lock.release(job_name, token)
             logger.info("job_finished", extra={"job": job_name, "status": status, "error_code": code})
         return JobOutcome(job_name, status, code, summary)

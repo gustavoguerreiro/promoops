@@ -77,6 +77,14 @@ Authenticated employee (any role); compromised or malicious employee; external a
 | W6 | Cache serves one user's data to another | Cached entries are ERP reads that every `orders:read` holder may see; keys are built from validated identifiers; authorization runs before the cache | Implemented (P5) |
 | W7 | Retried or concurrent jobs corrupt alert state | Per-job Redis lock with owner-checked release; upserts by `dedupe_key`; a failed run resolves nothing | Implemented (P5) |
 
+## Phase 6a telemetry threats (added 2026-12-12)
+| ID | Threat | Mitigation | Status |
+|---|---|---|---|
+| O1 | Identifiers or personal data in metric labels (high cardinality, data leak) | Labels are route templates and closed sets; a unit test checks every emitted value | Implemented (6a) |
+| O2 | Payloads, identifiers, exception text or client data exported in traces | Route-template span names; a redacting exporter drops URL/user-agent/client/header attributes, masks identifier shapes, strips exception events and status text; E2E scans every service's spans | Implemented (6a, review R6a-02/03) |
+| O3 | Metrics or OTLP endpoints reachable from outside | Internal port 9464 and OTLP 4318 are not published; UIs bind to 127.0.0.1; Grafana requires a generated password, with no anonymous access or sign-up | Implemented (6a) |
+| O4 | Telemetry failure breaks requests or jobs | Recording is wrapped; the exporter runs on a background thread; setup failures leave the service running | Implemented (6a) |
+
 ## Residual risks (accepted for now)
 
 - Local Keycloak runs in dev mode over HTTP. TLS termination is a deployment concern ([P6]).

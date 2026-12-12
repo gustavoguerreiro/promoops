@@ -23,6 +23,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from promoops import telemetry
 from promoops.audit import Outcome, ToolInvocationRecorder
 from promoops.errors import DomainError
 from promoops.http_middleware import CorrelationIdMiddleware
@@ -74,8 +75,9 @@ class AuditedToolRunner:
                 # Only reachable if a server were mounted without auth; never serve data anonymously.
                 raise InsufficientScopeError(frozenset({required_scope}))
             require_scopes(access.scopes, required_scope)
-            async with asyncio.timeout(self._timeout):
-                result = await call()
+            with telemetry.span("mcp.tool", tool=tool_name):
+                async with asyncio.timeout(self._timeout):
+                    result = await call()
             if result_code is not None:
                 error_code = result_code(result)
             return result
@@ -101,6 +103,7 @@ class AuditedToolRunner:
             ) from None
         finally:
             duration_ms = int((time.perf_counter() - started) * 1000)
+            telemetry.record_tool(telemetry.service_name(), tool_name, outcome, duration_ms / 1000)
             logger.info(
                 "tool_invocation",
                 extra={
@@ -157,4 +160,5 @@ def build_streamable_app(
 
     app.router.routes.extend([Route("/health/live", live), Route("/health/ready", ready)])
     app.add_middleware(CorrelationIdMiddleware)
+    telemetry.instrument_app(app, server_spans=False)
     return app

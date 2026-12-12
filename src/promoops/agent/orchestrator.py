@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
+from promoops import telemetry
 from promoops.agent.budget import BudgetExceededError, BudgetTracker, RunBudget
 from promoops.agent.grounding import trusted_figures, ungrounded_figures
 from promoops.agent.pricing import PRICING_VERSION, estimate_cost
@@ -216,8 +217,9 @@ class AgentOrchestrator:
         await self._recorder.start(run, requested_by=requested_by)
         logger.info("agent_run_started", extra={"run_id": str(run.run_id), "mode": run.mode})
         try:
-            async with asyncio.timeout(self._budget.timeout_seconds):
-                await self._loop(run)
+            with telemetry.span("agent.run", mode=run.mode, model=run.model):
+                async with asyncio.timeout(self._budget.timeout_seconds):
+                    await self._loop(run)
         except TimeoutError:
             run.status, run.error_code = "timeout", "RUN_TIMEOUT"
             run.answer = self._cut_short(
@@ -233,6 +235,16 @@ class AgentOrchestrator:
         run.finished_at = self._clock()
         cost = estimate_cost(run.usage)
         run.estimated_cost_usd, run.cost_includes_unpriced_model = cost.usd, cost.includes_unpriced_model
+        totals = run.token_totals()
+        telemetry.record_agent_run(
+            mode=run.mode,
+            model=run.model,
+            status=run.status,
+            input_tokens=totals["input_tokens"] + totals["cache_creation_input_tokens"],
+            output_tokens=totals["output_tokens"],
+            cache_read_tokens=totals["cache_read_input_tokens"],
+            cost_usd=run.estimated_cost_usd,
+        )
         try:
             await self._recorder.finish(run)
         except Exception:  # noqa: BLE001 - the answer is still returned; the failure is logged (review R3-07)
@@ -295,12 +307,13 @@ class AgentOrchestrator:
                     tracker.before_model_turn()
                     max_out = self._budget.max_output_tokens_per_turn
                     started = time.perf_counter()
-                    if pending is None:
-                        turn = await session.send_user_text(
-                            f"{run.question}\n\n{context}", max_output_tokens=max_out
-                        )
-                    else:
-                        turn = await session.send_tool_results(pending, max_output_tokens=max_out)
+                    with telemetry.span("agent.model_turn", turn=tracker.model_turns + 1):
+                        if pending is None:
+                            turn = await session.send_user_text(
+                                f"{run.question}\n\n{context}", max_output_tokens=max_out
+                            )
+                        else:
+                            turn = await session.send_tool_results(pending, max_output_tokens=max_out)
                     tracker.record_model_turn(turn.usage)
                     run.model_turns, run.usage = tracker.model_turns, list(tracker.usage)
                     if turn.text:

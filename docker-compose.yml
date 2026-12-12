@@ -12,6 +12,11 @@ x-promoops-env: &promoops-env
   PROMOOPS_CATALOG_MCP_RESOURCE: http://localhost:8104/mcp
   PROMOOPS_LOG_LEVEL: INFO
   PROMOOPS_REDIS_URL: redis://redis:6379/0
+  # Observability (spec 6a): /metrics on an internal port (never published); traces are opt-in
+  # (`make obs-up` sets PROMOOPS_TRACING=true and starts the `observability` profile).
+  PROMOOPS_METRICS_PORT: "9464"
+  PROMOOPS_TRACING_ENABLED: ${PROMOOPS_TRACING:-false}
+  PROMOOPS_OTLP_ENDPOINT: http://jaeger:4318
 
 # Upstream integration settings shared by the API (dashboard reads) and the background worker (spec 5).
 x-integrations-env: &integrations-env
@@ -329,9 +334,11 @@ services:
 
   worker:
     image: promoops:local
-    command: ["celery", "-A", "promoops.monitoring.celery_app", "worker", "--loglevel=INFO", "--concurrency=2", "--without-heartbeat", "--without-gossip", "--without-mingle"]
+    # Prefork children share metrics through files in PROMETHEUS_MULTIPROC_DIR (tmpfs, emptied per start).
+    command: ["sh", "-c", "rm -rf /tmp/prometheus && mkdir -p /tmp/prometheus && exec celery -A promoops.monitoring.celery_app worker --loglevel=INFO --concurrency=2 --without-heartbeat --without-gossip --without-mingle"]
     environment:
       <<: [*promoops-env, *integrations-env, *catalog-env]
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
       PROMOOPS_STORAGE_INTERNAL_ENDPOINT: http://object-storage:8333
       PROMOOPS_STORAGE_PUBLIC_ENDPOINT: http://localhost:8333
       PROMOOPS_STORAGE_ACCESS_KEY: ${STORAGE_APP_ACCESS_KEY:?run make bootstrap}
@@ -343,7 +350,8 @@ services:
     security_opt: ["no-new-privileges:true"]
     stop_grace_period: 30s  # warm shutdown: running jobs finish
     healthcheck:
-      test: ["CMD", "celery", "-A", "promoops.monitoring.celery_app", "inspect", "ping", "--timeout", "5"]
+      # Without PROMETHEUS_MULTIPROC_DIR: a short-lived ping process must not leave metric files behind.
+      test: ["CMD", "env", "-u", "PROMETHEUS_MULTIPROC_DIR", "celery", "-A", "promoops.monitoring.celery_app", "inspect", "ping", "--timeout", "5"]
       interval: 30s
       timeout: 15s
       start_period: 20s
@@ -368,6 +376,63 @@ services:
       worker: { condition: service_started }
     healthcheck:
       disable: true  # beat only schedules; its health is visible as job_executions rows
+
+  # Operations dashboard (spec 6a, FR-6a-6): static build behind unprivileged nginx with a strict CSP.
+  web:
+    build:
+      context: ./web
+    image: promoops-web:local
+    ports: ["127.0.0.1:5180:8080"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api: { condition: service_healthy }
+
+  # ---------------------------------------------------------------- observability (profile, spec 6a)
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [observability]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=2d"]
+    volumes:
+      - ./infrastructure/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    tmpfs: ["/prometheus:uid=65534,gid=65534,mode=0700"]
+    ports: ["127.0.0.1:9090:9090"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    profiles: [observability]
+    # In-memory storage: traces are for local troubleshooting and vanish on restart.
+    ports: ["127.0.0.1:16686:16686"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  grafana:
+    image: grafana/grafana:13.3.3
+    profiles: [observability]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run make bootstrap}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/promoops-operations.json
+    volumes:
+      - ./infrastructure/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    tmpfs: [/var/lib/grafana/plugins, /tmp]
+    ports: ["127.0.0.1:3000:3000"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: [prometheus, jaeger]
 
 networks:
   default:
