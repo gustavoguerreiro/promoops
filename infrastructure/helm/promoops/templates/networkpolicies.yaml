@@ -1,0 +1,131 @@
+{{- if .Values.networkPolicies.enabled }}
+{{- $root := . }}
+{{- $instance := .Release.Name }}
+# Default deny, both directions, for every pod of the release (FR-6b-3). Allowed flows are listed per
+# component in values (ingressFrom / egressTo) and rendered below; nothing else can connect.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  labels:
+    {{- include "promoops.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $instance }}
+  policyTypes: ["Ingress", "Egress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  labels:
+    {{- include "promoops.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $instance }}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+{{- $peers := merge (dict) .Values.components .Values.networkPolicies.jobs }}
+{{- range $name, $c := $peers }}
+{{- if or $c.enabled $c.job }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  labels:
+    {{- include "promoops.labels" $root | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+      app.kubernetes.io/instance: {{ $instance }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    {{- if $c.ingressFrom }}
+    - from:
+        {{- range $c.ingressFrom }}
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ . }}
+              app.kubernetes.io/instance: {{ $instance }}
+        {{- end }}
+      ports:
+        - port: {{ $c.port }}
+    {{- end }}
+    {{- if $c.nodePort }}
+    # Published on the node for the developer's browser (127.0.0.1 on the host). Only from outside the
+    # pod network: other pods, in any namespace, are not let in through this rule (review R6b-01).
+    - from:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [{{ $root.Values.networkPolicies.podCidr | quote }}]
+      ports:
+        - port: {{ $c.port }}
+    {{- end }}
+    {{- if and $c.viaIngress $root.Values.ingress.enabled }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $root.Values.ingress.controllerNamespace }}
+      ports:
+        - port: {{ $c.port }}
+    {{- end }}
+    {{- if or $c.metrics $c.scrapeable }}
+    - from:
+        - podSelector:
+            matchLabels:
+              promoops.io/metrics-scraper: "true"
+              app.kubernetes.io/instance: {{ $instance }}
+      ports:
+        - port: 9464
+    {{- end }}
+  egress:
+    {{- range $c.egressTo }}
+    {{- $peer := get $root.Values.components . }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: {{ . }}
+              app.kubernetes.io/instance: {{ $instance }}
+      ports:
+        - port: {{ $peer.port }}
+    {{- end }}
+    {{- range $c.egressToNamespaces }}
+    # Shared platform services in another namespace (e.g. the OpenTelemetry collector).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .namespace }}
+      ports:
+        - port: {{ .port }}
+    {{- end }}
+    {{- range $c.egressExternal }}
+    # Managed services outside the cluster (AWS: RDS, ElastiCache, S3/IdP over HTTPS).
+    - to:
+        - ipBlock:
+            cidr: {{ .cidr }}
+      ports:
+        - port: {{ .port }}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -75,9 +75,10 @@ asyncio_default_test_loop_scope = "session"
 markers = [
     "docker: requires a Docker daemon (Testcontainers)",
     "e2e: requires the docker compose stack (make up)",
+    "k8s: requires the Kind deployment (make k8s-up)",
     "live_llm: calls the paid Anthropic API; run only with explicit human approval (spec 3 §4)",
 ]
-addopts = "-ra --strict-markers -m 'not e2e and not live_llm'"
+addopts = "-ra --strict-markers -m 'not e2e and not live_llm and not k8s'"
 filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
 
 [tool.ruff]

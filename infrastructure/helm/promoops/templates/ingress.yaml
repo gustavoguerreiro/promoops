@@ -1,0 +1,35 @@
+{{- if .Values.ingress.enabled }}
+# Ingress for environments with an ingress controller and TLS (staging/AWS). Disabled on Kind, where the
+# UIs are NodePorts on 127.0.0.1 (spec 6b §5).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: promoops
+  labels:
+    {{- include "promoops.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  tls:
+    - hosts: [{{ .Values.ingress.hosts.web | quote }}, {{ .Values.ingress.hosts.api | quote }}, {{ .Values.ingress.hosts.auth | quote }}]
+      secretName: {{ .Values.ingress.tlsSecretName }}
+  rules:
+    - host: {{ .Values.ingress.hosts.web | quote }}
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: web, port: { name: http } } } }
+    - host: {{ .Values.ingress.hosts.api | quote }}
+      http:
+        paths:
+          - { path: /api, pathType: Prefix, backend: { service: { name: api, port: { name: http } } } }
+          - { path: /health, pathType: Prefix, backend: { service: { name: api, port: { name: http } } } }
+    {{- if .Values.components.keycloak.enabled }}
+    - host: {{ .Values.ingress.hosts.auth | quote }}
+      http:
+        paths:
+          - { path: /realms, pathType: Prefix, backend: { service: { name: keycloak, port: { name: http } } } }
+    {{- end }}
+{{- end }}

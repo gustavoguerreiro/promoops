@@ -1,0 +1,169 @@
+{{- $root := . }}
+{{- $app := include "promoops.image" (dict "image" .Values.images.app "root" .) }}
+{{- define "promoops.jobPod" -}}
+serviceAccountName: promoops-jobs
+automountServiceAccountToken: false
+restartPolicy: Never
+securityContext:
+  {{- include "promoops.podSecurity" (dict "security" (dict "runAsUser" 10001)) | nindent 2 }}
+{{- end }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: promoops-jobs
+  labels:
+    {{- include "promoops.labels" . | nindent 4 }}
+automountServiceAccountToken: false
+{{- if .Values.migrations.enabled }}
+{{- /* The pod template, rendered once: its hash names the Job in job mode, so any change to it (image, chart,
+resources, settings) creates a new Job instead of failing on an immutable field (review R6b-04). In hook mode
+it depends on nothing that is created after hooks: no chart ServiceAccount, no ConfigMap (review R6b-03). */}}
+{{- $migratePod := include "promoops.migratePod" . }}
+---
+# Schema migrations (FR-6b-4), one migrator. Two modes:
+# - hook (external database, e.g. RDS): a pre-install/pre-upgrade Helm hook and Argo CD PreSync hook, so the
+#   schema is migrated before the new version starts.
+# - job (in-cluster database, Kind): a regular Job, applied with the database (Argo CD sync wave after it).
+#   A hook cannot work here: Helm runs post-install hooks only after `--wait` sees Ready pods, and the pods
+#   wait for the schema. Jobs are immutable, so the name carries a hash of the pod template.
+# Application pods wait for the schema in an init container in both modes.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  {{- if .Values.migrations.hook }}
+  name: promoops-migrate
+  {{- else }}
+  name: promoops-migrate-{{ $migratePod | sha256sum | trunc 10 }}
+  {{- end }}
+  labels:
+    {{- include "promoops.labels" . | nindent 4 }}
+    app.kubernetes.io/name: migrate
+  annotations:
+    {{- if .Values.migrations.hook }}
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    {{- else }}
+    argocd.argoproj.io/sync-wave: "0"
+    {{- end }}
+spec:
+  backoffLimit: 10
+  activeDeadlineSeconds: 900
+  {{- if .Values.migrations.hook }}
+  ttlSecondsAfterFinished: 3600
+  {{- end }}
+  template:
+    {{- $migratePod | nindent 4 }}
+{{- end }}
+{{- if .Values.seed.enabled }}
+---
+# Synthetic demo data (local environments only): app DB, ERP simulator, object store. Each step is
+# idempotent, so a re-run after an upgrade changes nothing.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: promoops-seed
+  labels:
+    {{- include "promoops.labels" . | nindent 4 }}
+    app.kubernetes.io/name: seed
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "5"
+    helm.sh/hook-delete-policy: before-hook-creation
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 10
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        {{- include "promoops.labels" . | nindent 8 }}
+        app.kubernetes.io/name: seed
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      {{- include "promoops.jobPod" . | nindent 6 }}
+      initContainers:
+        - name: wait-for-schema
+          image: {{ $app }}
+          command: ["python", "-m", "promoops.db.wait_for_schema", "--timeout", "600"]
+          envFrom: [{ configMapRef: { name: promoops-app-env } }]
+          env:
+            - name: PROMOOPS_DATABASE_URL
+              valueFrom: { secretKeyRef: { name: {{ .Values.global.secretName }}, key: PROMOOPS_DATABASE_URL } }
+          securityContext:
+            {{- include "promoops.containerSecurity" (dict "security" dict) | nindent 12 }}
+          resources: { requests: { cpu: 10m, memory: 64Mi }, limits: { cpu: 200m, memory: 192Mi } }
+        - name: seed-app-db
+          image: {{ $app }}
+          command: ["python", "-m", "promoops.db.seed"]
+          envFrom: [{ configMapRef: { name: promoops-app-env } }]
+          env:
+            - name: PROMOOPS_DATABASE_URL
+              valueFrom: { secretKeyRef: { name: {{ .Values.global.secretName }}, key: PROMOOPS_DATABASE_URL } }
+          securityContext:
+            {{- include "promoops.containerSecurity" (dict "security" dict) | nindent 12 }}
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 500m, memory: 256Mi } }
+        - name: seed-erp
+          image: {{ include "promoops.image" (dict "image" .Values.images.legacyErp "root" .) }}
+          command: ["python", "-m", "legacy_erp_sim", "seed"]
+          env:
+            - name: ERP_SIM_DATABASE_DSN
+              valueFrom: { secretKeyRef: { name: {{ .Values.global.secretName }}, key: ERP_SIM_DATABASE_DSN } }
+            - name: ERP_SIM_USERNAME
+              value: promoops-orders
+            - name: ERP_SIM_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ .Values.global.secretName }}, key: ERP_SERVICE_PASSWORD } }
+          securityContext:
+            {{- include "promoops.containerSecurity" (dict "security" dict) | nindent 12 }}
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 500m, memory: 256Mi } }
+      containers:
+        - name: seed-object-storage
+          image: {{ $app }}
+          command: ["python", "-m", "promoops.ops.storage_seed"]
+          env:
+            - name: PROMOOPS_STORAGE_INTERNAL_ENDPOINT
+              value: http://object-storage:8333
+            - name: STORAGE_ADMIN_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.global.secretName }}, key: STORAGE_ADMIN_ACCESS_KEY } }
+            - name: STORAGE_ADMIN_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.global.secretName }}, key: STORAGE_ADMIN_SECRET_KEY } }
+          securityContext:
+            {{- include "promoops.containerSecurity" (dict "security" dict) | nindent 12 }}
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 500m, memory: 256Mi } }
+{{- end }}
+
+{{- define "promoops.migratePod" -}}
+metadata:
+  labels:
+    app.kubernetes.io/part-of: promoops
+    app.kubernetes.io/name: migrate
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  {{- if not .Values.migrations.hook }}
+  serviceAccountName: promoops-jobs
+  {{- end }}
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  securityContext:
+    {{- include "promoops.podSecurity" (dict "security" (dict "runAsUser" 10001)) | nindent 4 }}
+  containers:
+    - name: migrate
+      image: {{ include "promoops.image" (dict "image" .Values.images.app "root" .) }}
+      command: ["alembic", "upgrade", "head"]
+      env:
+        {{- range $k, $v := .Values.appEnv }}
+        - name: {{ $k }}
+          value: {{ $v | toString | quote }}
+        {{- end }}
+        - name: PROMOOPS_DATABASE_URL
+          valueFrom:
+            secretKeyRef: { name: {{ .Values.global.secretName }}, key: PROMOOPS_DATABASE_URL }
+      securityContext:
+        {{- include "promoops.containerSecurity" (dict "security" dict) | nindent 8 }}
+      resources:
+        requests: { cpu: 50m, memory: 128Mi }
+        limits: { cpu: 500m, memory: 256Mi }
+{{- end }}

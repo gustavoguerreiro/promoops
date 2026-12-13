@@ -1,0 +1,440 @@
+# PromoOps chart defaults (spec 6b). Environments override in values-<env>.yaml. Secrets are never values:
+# every secretEnv entry names a key of the Secret `global.secretName` (created by `make k8s-secrets` locally,
+# by External Secrets in AWS).
+
+global:
+  registry: ""             # e.g. localhost:5001 (Kind registry) or an ECR URL
+  secretName: promoops-secrets
+
+images:
+  app:        { repository: promoops, tag: local }
+  web:        { repository: promoops-web, tag: local }
+  legacyErp:  { repository: promoops-legacy-erp, tag: local }
+  carrierSim: { repository: promoops-carrier-sim, tag: local }
+  catalogSim: { repository: promoops-catalog-sim, tag: local }
+  # Third-party images by digest too (review R6b-10); the tag is kept in the comment for humans.
+  postgres:   { repository: postgres, external: true, digest: "sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67" }   # 17-alpine
+  keycloak:   { repository: quay.io/keycloak/keycloak, external: true, digest: "sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007" }   # 26.4
+  redis:      { repository: redis, external: true, digest: "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe" }   # 7.4-alpine
+  seaweedfs:  { repository: chrislusf/seaweedfs, external: true, digest: "sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f" }   # 4.57
+
+# Shared, non-secret settings of every Python service (ConfigMap promoops-app-env).
+appEnv:
+  PROMOOPS_OIDC_ISSUER: http://localhost:18180/realms/promoops
+  PROMOOPS_OIDC_JWKS_URL: http://keycloak:8080/realms/promoops/protocol/openid-connect/certs
+  # Audience identifiers (the realm's resource indicators); they are names, not reachable URLs.
+  PROMOOPS_INVENTORY_MCP_RESOURCE: http://localhost:8101/mcp
+  PROMOOPS_ORDERS_MCP_RESOURCE: http://localhost:8102/mcp
+  PROMOOPS_LOGISTICS_MCP_RESOURCE: http://localhost:8103/mcp
+  PROMOOPS_CATALOG_MCP_RESOURCE: http://localhost:8104/mcp
+  PROMOOPS_REDIS_URL: redis://redis:6379/0
+  PROMOOPS_LOG_LEVEL: INFO
+  PROMOOPS_METRICS_PORT: "9464"
+  PROMOOPS_TRACING_ENABLED: "false"
+  PROMOOPS_OTLP_ENDPOINT: http://jaeger:4318
+
+keycloak:
+  # The password-grant E2E client is test-only (spec 4a): rendered only where testClients is true.
+  testClients: false
+  testClientIds: [promoops-e2e-login]
+
+migrations:
+  enabled: true
+  hook: false   # in-cluster database: a regular Job (see templates/jobs.yaml)
+  # Rollback over a newer schema: only with expand/contract migrations (wait_for_schema --allow-newer).
+  allowNewerSchema: false
+
+seed:
+  enabled: false
+
+networkPolicies:
+  enabled: true
+  # The cluster's pod network: excluded from the NodePort rule, so only traffic from outside the cluster
+  # enters through a published port (review R6b-01). Kind's podSubnet is pinned to this value.
+  podCidr: 10.244.0.0/16
+  # Jobs are peers too: their pods get policies like components'.
+  jobs:
+    migrate: { job: true, egressTo: [postgres] }
+    seed: { job: true, egressTo: [postgres, erp-db, object-storage, legacy-erp] }
+
+ingress:
+  enabled: false
+  className: nginx
+  controllerNamespace: ingress-nginx
+  tlsSecretName: promoops-tls
+  annotations: {}
+  hosts: { web: promoops.example.internal, api: api.promoops.example.internal, auth: auth.promoops.example.internal }
+
+# Probes shared by the Python services.
+_pyProbes: &pyProbes
+  livenessProbe: { httpGet: { path: /health/live, port: http }, period: 10 }
+  readinessProbe: { httpGet: { path: /health/ready, port: http }, period: 10 }
+  startupProbe: { httpGet: { path: /health/live, port: http }, period: 3, failures: 40 }
+
+_appSecurity: &appSecurity { runAsUser: 10001 }
+_small: &small { requests: { cpu: 50m, memory: 192Mi }, limits: { cpu: "1", memory: 384Mi } }
+
+components:
+  # ------------------------------------------------------------------------------------------- MCP servers
+  inventory-mcp:
+    enabled: true
+    role: mcp
+    image: app
+    command: [python, -m, promoops.mcp_servers.inventory]
+    port: 8101
+    appEnv: true
+    metrics: true
+    waitForSchema: true
+    env:
+      PROMOOPS_PORT: 8101
+      PROMOOPS_INVENTORY_MCP_ALLOWED_HOSTS: '["inventory-mcp:8101","localhost:8101"]'
+      PROMOOPS_INVENTORY_MCP_ALLOWED_ORIGINS: '["http://localhost:8101"]'
+    secretEnv: { PROMOOPS_DATABASE_URL: PROMOOPS_DATABASE_URL }
+    <<: *pyProbes
+    resources: *small
+    security: *appSecurity
+    writablePaths: [/tmp]
+    ingressFrom: [api]
+    egressTo: [postgres, keycloak]
+    hpa: { enabled: false, minReplicas: 2, maxReplicas: 4 }
+
+  orders-mcp:
+    enabled: true
+    role: mcp
+    image: app
+    command: [python, -m, promoops.mcp_servers.orders]
+    port: 8102
+    appEnv: true
+    metrics: true
+    waitForSchema: true
+    env:
+      PROMOOPS_PORT: 8102
+      PROMOOPS_ORDERS_MCP_ALLOWED_HOSTS: '["orders-mcp:8102","localhost:8102"]'
+      PROMOOPS_ORDERS_MCP_ALLOWED_ORIGINS: '["http://localhost:8102"]'
+      PROMOOPS_ERP_ENDPOINT_URL: http://legacy-erp:8201/erp/OrderService
+      PROMOOPS_ERP_WSDL_PATH: /app/contracts/legacy-erp/LegacyErpOrderService.wsdl
+      PROMOOPS_ERP_USERNAME: promoops-orders
+    secretEnv:
+      PROMOOPS_DATABASE_URL: PROMOOPS_DATABASE_URL
+      PROMOOPS_ERP_PASSWORD: ERP_SERVICE_PASSWORD
+    <<: *pyProbes
+    resources: *small
+    security: *appSecurity
+    writablePaths: [/tmp]
+    ingressFrom: [api]
+    egressTo: [postgres, keycloak, legacy-erp]
+    hpa: { enabled: false, minReplicas: 2, maxReplicas: 4 }
+
+  logistics-mcp:
+    enabled: true
+    role: mcp
+    image: app
+    command: [python, -m, promoops.mcp_servers.logistics]
+    port: 8103
+    appEnv: true
+    metrics: true
+    waitForSchema: true
+    env:
+      PROMOOPS_PORT: 8103
+      PROMOOPS_LOGISTICS_MCP_ALLOWED_HOSTS: '["logistics-mcp:8103","localhost:8103"]'
+      PROMOOPS_LOGISTICS_MCP_ALLOWED_ORIGINS: '["http://localhost:8103"]'
+      PROMOOPS_CARRIER_BASE_URL: http://carrier-sim:8202
+    secretEnv:
+      PROMOOPS_DATABASE_URL: PROMOOPS_DATABASE_URL
+      PROMOOPS_CARRIER_API_KEY: CARRIER_API_KEY
+    <<: *pyProbes
+    resources: *small
+    security: *appSecurity
+    writablePaths: [/tmp]
+    ingressFrom: [api]
+    egressTo: [postgres, keycloak, carrier-sim]
+    hpa: { enabled: false, minReplicas: 2, maxReplicas: 4 }
+
+  catalog-mcp:
+    enabled: true
+    role: mcp
+    image: app
+    command: [python, -m, promoops.mcp_servers.catalog]
+    port: 8104
+    appEnv: true
+    metrics: true
+    waitForSchema: true
+    env:
+      PROMOOPS_PORT: 8104
+      PROMOOPS_CATALOG_MCP_ALLOWED_HOSTS: '["catalog-mcp:8104","localhost:8104"]'
+      PROMOOPS_CATALOG_MCP_ALLOWED_ORIGINS: '["http://localhost:8104"]'
+      PROMOOPS_CATALOG_GRAPHQL_URL: http://catalog-sim:8203/graphql
+      PROMOOPS_STORAGE_INTERNAL_ENDPOINT: http://object-storage:8333
+      PROMOOPS_STORAGE_PUBLIC_ENDPOINT: http://localhost:18333
+    secretEnv:
+      PROMOOPS_DATABASE_URL: PROMOOPS_DATABASE_URL
+      PROMOOPS_CATALOG_API_KEY: CATALOG_API_KEY
+      PROMOOPS_STORAGE_ACCESS_KEY: STORAGE_APP_ACCESS_KEY
+      PROMOOPS_STORAGE_SECRET_KEY: STORAGE_APP_SECRET_KEY
+    <<: *pyProbes
+    resources: *small
+    security: *appSecurity
+    writablePaths: [/tmp]
+    ingressFrom: [api]
+    egressTo: [postgres, keycloak, catalog-sim, object-storage]
+    hpa: { enabled: false, minReplicas: 2, maxReplicas: 4 }
+
+  # ------------------------------------------------------------------------------------- API and workers
+  api:
+    enabled: true
+    role: api
+    image: app
+    command: [python, -m, promoops.api]
+    port: 8000
+    appEnv: true
+    metrics: true
+    waitForSchema: true
+    viaIngress: true
+    env:
+      PROMOOPS_PORT: 8000
+      PROMOOPS_DASHBOARD_ORIGINS: '["http://localhost:15180"]'
+      PROMOOPS_AGENT_TOKEN_URL: http://keycloak:8080/realms/promoops/protocol/openid-connect/token
+      PROMOOPS_AGENT_INVENTORY_MCP_URL: http://inventory-mcp:8101/mcp
+      PROMOOPS_AGENT_ORDERS_MCP_URL: http://orders-mcp:8102/mcp
+      PROMOOPS_AGENT_LOGISTICS_MCP_URL: http://logistics-mcp:8103/mcp
+      PROMOOPS_AGENT_CATALOG_MCP_URL: http://catalog-mcp:8104/mcp
+      PROMOOPS_AGENT_TIMEOUT_SECONDS: 120
+      PROMOOPS_ERP_ENDPOINT_URL: http://legacy-erp:8201/erp/OrderService
+      PROMOOPS_ERP_WSDL_PATH: /app/contracts/legacy-erp/LegacyErpOrderService.wsdl
+      PROMOOPS_ERP_USERNAME: promoops-orders
+      PROMOOPS_CARRIER_BASE_URL: http://carrier-sim:8202
+    secretEnv:
+      PROMOOPS_DATABASE_URL: PROMOOPS_DATABASE_URL
+      AGENT_CLIENT_SECRET: AGENT_CLIENT_SECRET
+      PROMOOPS_ERP_PASSWORD: ERP_SERVICE_PASSWORD
+      PROMOOPS_CARRIER_API_KEY: CARRIER_API_KEY
+    <<: *pyProbes
+    resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: "1", memory: 512Mi } }
+    security: *appSecurity
+    writablePaths: [/tmp]
+    egressTo: [postgres, keycloak, redis, inventory-mcp, orders-mcp, logistics-mcp, catalog-mcp, legacy-erp, carrier-sim]
+    hpa: { enabled: false, minReplicas: 2, maxReplicas: 5, cpuUtilization: 70 }
+    pdb: { enabled: false, minAvailable: 1 }
+
+  worker:
+    enabled: true
+    role: worker
+    image: app
+    command: [sh, -c, "mkdir -p /tmp/prometheus && exec celery -A promoops.monitoring.celery_app worker --loglevel=INFO --concurrency=2 --without-heartbeat --without-gossip --without-mingle"]
+    port: 9464   # no HTTP API: the metrics port is its only listener
+    appEnv: true
+    waitForSchema: true
+    env:
+      PROMETHEUS_MULTIPROC_DIR: /tmp/prometheus
+      PROMOOPS_ERP_ENDPOINT_URL: http://legacy-erp:8201/erp/OrderService
+      PROMOOPS_ERP_WSDL_PATH: /app/contracts/legacy-erp/LegacyErpOrderService.wsdl
+      PROMOOPS_ERP_USERNAME: promoops-orders
+      PROMOOPS_CARRIER_BASE_URL: http://carrier-sim:8202
+      PROMOOPS_CATALOG_GRAPHQL_URL: http://catalog-sim:8203/graphql
+      PROMOOPS_STORAGE_INTERNAL_ENDPOINT: http://object-storage:8333
+      PROMOOPS_STORAGE_PUBLIC_ENDPOINT: http://localhost:18333
+    secretEnv:
+      PROMOOPS_DATABASE_URL: PROMOOPS_DATABASE_URL
+      PROMOOPS_ERP_PASSWORD: ERP_SERVICE_PASSWORD
+      PROMOOPS_CARRIER_API_KEY: CARRIER_API_KEY
+      PROMOOPS_CATALOG_API_KEY: CATALOG_API_KEY
+      PROMOOPS_STORAGE_ACCESS_KEY: STORAGE_APP_ACCESS_KEY
+      PROMOOPS_STORAGE_SECRET_KEY: STORAGE_APP_SECRET_KEY
+    # The worker's main process serves /metrics: a cheap probe. `celery inspect ping` started a second
+    # interpreter in the pod's memory and got the worker OOM-killed (review R6b-02).
+    scrapeable: true
+    livenessProbe: { httpGet: { path: /metrics, port: http }, period: 30, timeout: 5 }
+    readinessProbe: { httpGet: { path: /metrics, port: http }, period: 15, timeout: 5 }
+    startupProbe: { httpGet: { path: /metrics, port: http }, period: 5, failures: 40 }
+    resources: { requests: { cpu: 50m, memory: 384Mi }, limits: { cpu: "1", memory: 768Mi } }
+    security: *appSecurity
+    writablePaths: [/tmp]
+    egressTo: [postgres, keycloak, redis, legacy-erp, carrier-sim, catalog-sim, object-storage]
+
+  beat:
+    enabled: true
+    role: scheduler
+    image: app
+    command: [celery, -A, promoops.monitoring.celery_app, beat, --loglevel=INFO, --schedule=/tmp/celerybeat-schedule]
+    port: 9464
+    appEnv: true
+    secretEnv: { PROMOOPS_DATABASE_URL: PROMOOPS_DATABASE_URL }   # settings validation only: beat never connects
+    replicas: 1   # exactly one scheduler, or every job would be queued twice
+    singleton: true   # Recreate: no overlap during a rollout (review R6b-17)
+    # No probes: beat serves nothing (no HTTP, no metrics). A dead beat is visible as stale job runs
+    # (runbook: worker failure); Kubernetes restarts it if the process exits.
+    resources: { requests: { cpu: 10m, memory: 128Mi }, limits: { cpu: 500m, memory: 256Mi } }
+    security: *appSecurity
+    writablePaths: [/tmp]
+    egressTo: [redis]
+
+  web:
+    enabled: true
+    role: ui
+    image: web
+    port: 8080
+    viaIngress: true
+    livenessProbe: { httpGet: { path: /healthz, port: http } }
+    readinessProbe: { httpGet: { path: /healthz, port: http } }
+    resources: { requests: { cpu: 10m, memory: 32Mi }, limits: { cpu: 200m, memory: 64Mi } }
+    security: { runAsUser: 101 }
+    writablePaths: [/tmp]
+
+  # ---------------------------------------------------------------- local dependencies (managed in AWS, 6c)
+  postgres:
+    enabled: true
+    role: database
+    image: postgres
+    syncWave: "-1"
+    port: 5432
+    env:
+      POSTGRES_DB: promoops
+      POSTGRES_USER: promoops
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secretEnv: { POSTGRES_PASSWORD: POSTGRES_PASSWORD }
+    livenessProbe: { exec: [pg_isready, -U, promoops, -d, promoops], period: 10 }
+    readinessProbe: { exec: [pg_isready, -U, promoops, -d, promoops], period: 5 }
+    resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: "1", memory: 512Mi } }
+    security: { runAsUser: 70 }   # postgres in the alpine image
+    writablePaths: [/var/run/postgresql, /tmp]
+    persistence: { size: 1Gi, mountPath: /var/lib/postgresql/data }
+    ingressFrom: [api, inventory-mcp, orders-mcp, logistics-mcp, catalog-mcp, worker, migrate, seed]
+
+  erp-db:
+    enabled: true
+    role: database
+    image: postgres
+    syncWave: "-1"
+    port: 5432
+    env:
+      POSTGRES_DB: legacy_erp
+      POSTGRES_USER: erp
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secretEnv: { POSTGRES_PASSWORD: ERP_DB_PASSWORD }
+    livenessProbe: { exec: [pg_isready, -U, erp, -d, legacy_erp], period: 10 }
+    readinessProbe: { exec: [pg_isready, -U, erp, -d, legacy_erp], period: 5 }
+    resources: { requests: { cpu: 25m, memory: 96Mi }, limits: { cpu: 500m, memory: 256Mi } }
+    security: { runAsUser: 70 }
+    writablePaths: [/var/run/postgresql, /tmp]
+    persistence: { size: 512Mi, mountPath: /var/lib/postgresql/data }
+    ingressFrom: [legacy-erp, seed]
+
+  keycloak:
+    enabled: true
+    role: identity
+    image: keycloak
+    syncWave: "-1"
+    args: [start-dev, --import-realm]
+    port: 8080
+    env:
+      KC_HOSTNAME: http://localhost:18180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      PROMOOPS_INVENTORY_MCP_RESOURCE: http://localhost:8101/mcp
+      PROMOOPS_ORDERS_MCP_RESOURCE: http://localhost:8102/mcp
+      PROMOOPS_LOGISTICS_MCP_RESOURCE: http://localhost:8103/mcp
+      PROMOOPS_CATALOG_MCP_RESOURCE: http://localhost:8104/mcp
+    secretEnv:
+      KC_BOOTSTRAP_ADMIN_PASSWORD: KEYCLOAK_ADMIN_PASSWORD
+      AGENT_CLIENT_SECRET: AGENT_CLIENT_SECRET
+      DEMO_AGENT_CLIENT_SECRET: DEMO_AGENT_CLIENT_SECRET
+      DEMO_NOSCOPE_CLIENT_SECRET: DEMO_NOSCOPE_CLIENT_SECRET
+      E2E_LOGIN_CLIENT_SECRET: E2E_LOGIN_CLIENT_SECRET
+      DEMO_USERS_PASSWORD: DEMO_USERS_PASSWORD
+    startupProbe: { httpGet: { path: /health/started, port: 9000 }, period: 5, failures: 60 }
+    livenessProbe: { httpGet: { path: /health/live, port: 9000 } }
+    readinessProbe: { httpGet: { path: /health/ready, port: 9000 } }
+    resources: { requests: { cpu: 200m, memory: 512Mi }, limits: { cpu: "2", memory: 1Gi } }
+    # Keycloak (dev mode, local only) writes its H2 store and build cache under /opt/keycloak: no
+    # read-only root filesystem here. Non-root, no capabilities, no privilege escalation still apply.
+    security: { runAsUser: 1000, readOnlyRootFilesystem: false }
+    files:
+      - { name: realm, mountPath: /opt/keycloak/data/import, configMap: promoops-realm }
+    viaIngress: true
+    ingressFrom: [api, inventory-mcp, orders-mcp, logistics-mcp, catalog-mcp, worker]
+
+  redis:
+    enabled: true
+    role: cache
+    image: redis
+    syncWave: "-1"
+    args: [redis-server, --save, "", --appendonly, "no", --maxmemory, 64mb, --maxmemory-policy, noeviction]
+    port: 6379
+    livenessProbe: { exec: [redis-cli, ping] }
+    readinessProbe: { exec: [redis-cli, ping] }
+    resources: { requests: { cpu: 25m, memory: 48Mi }, limits: { cpu: 500m, memory: 128Mi } }
+    security: { runAsUser: 999, runAsGroup: 1000 }
+    writablePaths: [/data]
+    ingressFrom: [api, worker, beat]
+
+  object-storage:
+    enabled: true
+    role: storage
+    image: seaweedfs
+    syncWave: "-1"
+    command: [/bin/sh, -c]
+    args:
+      - >-
+        printf "$(cat /etc/promoops/s3-identities.json.tmpl)"
+        "$STORAGE_ADMIN_ACCESS_KEY" "$STORAGE_ADMIN_SECRET_KEY" "$STORAGE_APP_ACCESS_KEY" "$STORAGE_APP_SECRET_KEY"
+        > /tmp/s3.json && exec weed server -dir=/data -ip=127.0.0.1 -ip.bind=127.0.0.1
+        -s3 -s3.port=8333 -s3.ip.bind=0.0.0.0 -s3.config=/tmp/s3.json
+    port: 8333
+    secretEnv:
+      STORAGE_ADMIN_ACCESS_KEY: STORAGE_ADMIN_ACCESS_KEY
+      STORAGE_ADMIN_SECRET_KEY: STORAGE_ADMIN_SECRET_KEY
+      STORAGE_APP_ACCESS_KEY: STORAGE_APP_ACCESS_KEY
+      STORAGE_APP_SECRET_KEY: STORAGE_APP_SECRET_KEY
+    livenessProbe: { httpGet: { path: /healthz, port: http }, period: 10 }
+    readinessProbe: { httpGet: { path: /healthz, port: http }, period: 5 }
+    resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: "1", memory: 512Mi } }
+    security: { runAsUser: 1000 }
+    writablePaths: [/tmp]
+    files:
+      - { name: s3-identities, mountPath: /etc/promoops, configMap: promoops-s3-identities }
+    persistence: { size: 512Mi, mountPath: /data }
+    ingressFrom: [catalog-mcp, worker, seed]
+
+  legacy-erp:
+    enabled: true
+    role: simulator
+    image: legacyErp
+    port: 8201
+    env: { ERP_SIM_USERNAME: promoops-orders }
+    secretEnv:
+      ERP_SIM_DATABASE_DSN: ERP_SIM_DATABASE_DSN
+      ERP_SIM_PASSWORD: ERP_SERVICE_PASSWORD
+    livenessProbe: { httpGet: { path: /health, port: http } }
+    readinessProbe: { httpGet: { path: /health, port: http } }
+    resources: *small
+    security: { runAsUser: 10002 }
+    writablePaths: [/tmp]
+    ingressFrom: [orders-mcp, api, worker]
+    egressTo: [erp-db]
+
+  carrier-sim:
+    enabled: true
+    role: simulator
+    image: carrierSim
+    port: 8202
+    secretEnv: { CARRIER_SIM_API_KEY: CARRIER_API_KEY }
+    livenessProbe: { httpGet: { path: /health, port: http } }
+    readinessProbe: { httpGet: { path: /health, port: http } }
+    resources: *small
+    security: { runAsUser: 10003 }
+    writablePaths: [/tmp]
+    ingressFrom: [logistics-mcp, api, worker]
+
+  catalog-sim:
+    enabled: true
+    role: simulator
+    image: catalogSim
+    port: 8203
+    secretEnv: { CATALOG_SIM_API_KEY: CATALOG_API_KEY }
+    livenessProbe: { httpGet: { path: /health, port: http } }
+    readinessProbe: { httpGet: { path: /health, port: http } }
+    resources: *small
+    security: { runAsUser: 10004 }
+    writablePaths: [/tmp]
+    ingressFrom: [catalog-mcp, worker]

@@ -1,11 +1,12 @@
 # Project Status
 
-Last updated: 2026-12-12.
+Last updated: 2026-12-13.
 
 ## Current phase
 **Phase 6 in progress.**
 - **6a, observability and containers:** Locally verified, Independently reviewed (`docs/reviews/phase-6a-review.md`), committed.
-- **Next: 6b** (Helm chart, Kind cluster, Argo CD, Kubernetes smoke tests), then **6c** (GitHub Actions, Terraform validated only, scanning).
+- **6b, Kubernetes and GitOps:** Locally verified on Kind, Independently reviewed (`docs/reviews/phase-6b-review.md`), committed.
+- **Next: 6c** (GitHub Actions, Terraform validated only, scanning), then **Phase 7** (Gustavo asked to continue straight on).
 - Phases 1–5 are complete and committed; each slice was independently reviewed.
 - Human review is pending for everything.
 
@@ -31,13 +32,16 @@ Last updated: 2026-12-12.
   - Redis read-through cache for ERP reads (honest `retrieved_at`, single-flight, fallback).
   - Dashboard API (human tokens, one scope per page, `audit:read`) and the React dashboard in `web/` (8 pages, PKCE login, role-based navigation enforced by the API).
 - **Observability (Phase 6a):** Prometheus metrics with closed labels in every service, opt-in OpenTelemetry traces through a redacting exporter (one trace per agent run across the API and the MCP servers), Grafana dashboard, seven runbooks; dashboard container with a strict CSP.
+- **Kubernetes (Phase 6b):** one Helm chart; local Kind cluster with a registry and images by digest; default-deny NetworkPolicies (tested, including from other namespaces), PSA `restricted`; Argo CD reconciling from a local Git mirror, with a change and rollback demonstrated; 14 smoke tests.
 - **Stack:** 16 services by default plus 3 in the `observability` profile, hardened. Keycloak realm with four resource scopes and three clients. Demo steps 1–25.
 
 ## Latest verified results (2026-12-11, Windows 11, Docker Desktop, Python 3.13.0)
 | Check | Result |
 |---|---|
 | `make lint` / `make typecheck` | clean / clean (113 files); frontend `tsc -b` and `oxlint` clean; `npm run build` OK |
-| `make test` | **696 passed** (E2E and live deselected) |
+| `make test` | **710 passed** (E2E, k8s and live deselected) |
+| `make k8s-validate` | 144 chart + 3 Argo CD resources valid (kubeconform, strict) |
+| `make k8s-smoke` | **14 passed** on Kind, release managed by Argo CD (agent run, NetworkPolicies, PSA, HPA) |
 | `make clean && make obs-up && make seed` | fresh install: 19 services healthy; 40 ERP factory orders; 9 customer assignments |
 | `make test-e2e` | **71 passed** (Phases 1–5, plus observability: targets, metric families, dashboard expressions, one distributed trace, trace privacy, Grafana auth; plus the dashboard container) |
 | `make test-web` | **10 passed** against the dashboard container (Playwright through the real Keycloak login) |
@@ -46,7 +50,7 @@ Last updated: 2026-12-12.
 | `pytest -m live_llm` | **not run**: paid; Gustavo declined for now (2026-12-11) |
 
 ## In progress
-- Phase 6b: Helm chart, Kind cluster, Argo CD, Kubernetes smoke tests.
+- Phase 6c: GitHub Actions workflows, Terraform for AWS (fmt/validate only, never applied), image/dependency/secret scanning.
 
 ## Remaining tasks (next phases)
 - Still open from earlier phases: `audit_events` for transport-level rejections, least-privilege DB roles.
@@ -55,7 +59,7 @@ Last updated: 2026-12-12.
 
 ## Blockers
 - None for Phase 2.
-- Resolved 2026-12-12: Phase 6 tooling installed with winget at Gustavo's request: kind v0.33.0, Helm v4.3.3, Terraform v1.17.3 (`kubectl` 1.36 was already present).
+- Resolved 2026-12-12: Phase 6 tooling installed with winget at Gustavo's request: kind v0.33.0, Helm v4.3.3, Terraform v1.17.3 (`kubectl` 1.36 was already present). New shells pick them up from PATH.
 
 ## Unresolved defects and risks (from `docs/reviews/phase-1-review.md`)
 - **M-1:** requests rejected at the transport or schema layer are not durably audited (Phase 4).
@@ -66,5 +70,5 @@ Last updated: 2026-12-12.
 ADR-0001 (single distribution), ADR-0004 (scope-bound audience instead of RFC 8707), stale-data allocation policy (avoid vs. only flag warehouses with stale data), audit fail-open for reads, repository license.
 
 ## Next recommended action
-1. Phase 6b: spec, then Helm chart and a local Kind deployment with Argo CD and smoke tests.
+1. Phase 6c: spec, then CI workflows (validated locally with actionlint) and Terraform (validate only).
 2. Gustavo: `make obs-up` and open Grafana (http://localhost:3000) and Jaeger (http://localhost:16686); approve (or not) one paid `live_llm` run; review the security-sensitive files.

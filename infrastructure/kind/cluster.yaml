@@ -1,0 +1,18 @@
+# Local Kubernetes for PromoOps (spec 6b). One node; every host port binds to 127.0.0.1 and differs from the
+# Compose ports, so the two setups never collide. Images come from a local registry (localhost:5001), which
+# the node reaches as kind-registry:5000 (configured by scripts/k8s/kind_env.py).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: promoops
+networking:
+  podSubnet: 10.244.0.0/16   # the chart's networkPolicies.podCidr depends on it
+nodes:
+  - role: control-plane
+    # Pinned node image (Kubernetes 1.37.0, kind 0.33 default), by digest.
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    extraPortMappings:
+      - { containerPort: 30518, hostPort: 15180, listenAddress: 127.0.0.1 }  # dashboard
+      - { containerPort: 30800, hostPort: 18000, listenAddress: 127.0.0.1 }  # API
+      - { containerPort: 30180, hostPort: 18180, listenAddress: 127.0.0.1 }  # Keycloak
+      - { containerPort: 30333, hostPort: 18333, listenAddress: 127.0.0.1 }  # object storage (presigned links)
+      - { containerPort: 30443, hostPort: 18443, listenAddress: 127.0.0.1 }  # Argo CD UI

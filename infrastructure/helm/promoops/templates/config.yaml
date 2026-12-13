@@ -1,0 +1,48 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: promoops-app-env
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  labels:
+    {{- include "promoops.labels" . | nindent 4 }}
+data:
+  {{- range $k, $v := .Values.appEnv }}
+  {{ $k }}: {{ $v | toString | quote }}
+  {{- end }}
+---
+{{- /*
+The realm is the same file Compose imports (files/ is a synced copy, checked by a parity test). Test-only
+clients (the password-grant E2E client, spec 4a) are removed unless the environment is a local test one.
+*/}}
+{{- $realm := .Files.Get "files/promoops-realm.json" | fromJson }}
+{{- if not .Values.keycloak.testClients }}
+{{- $clients := list }}
+{{- range $realm.clients }}
+{{- if not (has .clientId $.Values.keycloak.testClientIds) }}
+{{- $clients = append $clients . }}
+{{- end }}
+{{- end }}
+{{- $_ := set $realm "clients" $clients }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: promoops-realm
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  labels:
+    {{- include "promoops.labels" . | nindent 4 }}
+data:
+  promoops-realm.json: {{ $realm | toJson | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: promoops-s3-identities
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  labels:
+    {{- include "promoops.labels" . | nindent 4 }}
+data:
+  s3-identities.json.tmpl: {{ .Files.Get "files/s3-identities.json.tmpl" | quote }}

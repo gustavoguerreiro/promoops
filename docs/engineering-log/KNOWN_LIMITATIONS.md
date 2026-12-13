@@ -101,7 +101,18 @@
 - **Redaction is pattern-based:** the span exporter masks this domain's identifier shapes (PO, tracking, customer, factory order numbers, UUIDs) and drops URLs and client attributes. A new kind of identifier needs a new pattern.
 - **Auth-failure metrics count by status:** any 403, including a business refusal such as self-approval, counts as `forbidden`. The API logs the stable code of each refusal.
 
-## Testing
+## Kubernetes and GitOps (Phase 6b)
+- **Local cluster only.** The Kind cluster runs the whole platform, including the databases, Keycloak (dev mode) and the simulators. Staging values describe the AWS shape (RDS, ElastiCache, S3, an external identity provider, an ingress controller) and are **validated, not deployed**.
+- **Not at the same time as Compose** on an 8 GB Docker: `make down` before `make k8s-up`. The ports differ, so both can stay installed.
+- **After the host sleeps,** the Kind control plane can lose its internal credentials: controllers fail with `Unauthorized` and pods stop being created. `docker restart promoops-control-plane` recovers it. Seen in practice during Phase 6b.
+- **Third-party images are pulled by the Kind node** from their public registries. `kind load` cannot import multi-platform images from Docker Desktop's containerd image store.
+- **kubeconform validates against Kubernetes 1.33 schemas,** the newest it publishes; the cluster runs 1.37.
+- **GitOps source is a local mirror:** Argo CD pulls from a Git daemon serving a git-ignored snapshot of the chart, not from GitHub. Nothing is pushed. In a real setup the repository URL in `infrastructure/gitops/` points at the remote, and CI updates the digests by pull request.
+- **HPAs on one node** show the mechanism (the API's HPA reads real CPU metrics), not capacity. Ingress and TLS are staging-only.
+- **Rollback across a migration** needs expand/contract migrations. A rolled-back pod refuses a schema newer than its own unless `migrations.allowNewerSchema` is set. The project's migrations have not been audited for expand/contract yet.
+- **The local Git daemon installs `git-daemon` from Alpine's repository when it starts** (the base image is pinned by digest, the package is not), so it needs the network on every restart. It serves plaintext `git://`, read-only, on the Kind Docker network only.
+- **Staging values are a target shape:** they render and validate, but use placeholder hosts, account IDs and digests.
+
 - Tests that need PostgreSQL are skipped with an explicit reason if Docker is unavailable.
 - JWKS fetching is replaced by an in-memory transport in the unit, contract and API suites. Real Keycloak JWKS is covered only by `make test-e2e`.
 - No load or performance tests yet (NFR-07 is a target, not a measured result).

@@ -85,6 +85,15 @@ Authenticated employee (any role); compromised or malicious employee; external a
 | O3 | Metrics or OTLP endpoints reachable from outside | Internal port 9464 and OTLP 4318 are not published; UIs bind to 127.0.0.1; Grafana requires a generated password, with no anonymous access or sign-up | Implemented (6a) |
 | O4 | Telemetry failure breaks requests or jobs | Recording is wrapped; the exporter runs on a background thread; setup failures leave the service running | Implemented (6a) |
 
+## Phase 6b cluster threats (added 2026-12-13)
+| ID | Threat | Mitigation | Status |
+|---|---|---|---|
+| K1 | Lateral movement between pods (a compromised component reaches data it does not need) | Default-deny NetworkPolicies, both directions, per-component allow lists; published ports admit only off-cluster sources; enforced and tested (including from another namespace) | Implemented (6b, review R6b-01) |
+| K2 | Privileged or root pods, or credentials to the Kubernetes API in pods | Restricted security contexts and PSA `restricted`; no service-account tokens; no RBAC objects in the chart | Implemented (6b) |
+| K3 | Secrets in Git, values or annotations | Chart references a Secret only; Kind builds it from `.env` in memory with server-side apply; AWS uses External Secrets (6c) | Implemented (6b) |
+| K4 | Mutable or tampered images and manifests | Every image by digest (own and third-party, node image too); upstream manifests applied only after a SHA-256 check | Implemented (6b, review R6b-10) |
+| K5 | A Git change deploys anything | AppProject limits repositories, namespaces and kinds (no Roles/RoleBindings/Secrets from Git); staging is a separate, manually synced destination | Implemented (6b) |
+
 ## Residual risks (accepted for now)
 
 - Local Keycloak runs in dev mode over HTTP. TLS termination is a deployment concern ([P6]).

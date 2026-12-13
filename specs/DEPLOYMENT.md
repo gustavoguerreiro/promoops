@@ -33,7 +33,10 @@ There is one application image (`Dockerfile`) with one entrypoint per service. T
 
 Keycloak runs with `KC_HOSTNAME=http://localhost:8180`, so the token `iss` is stable whether a token is requested from the host or from inside the network. Services fetch the JWKS over the internal network (`http://keycloak:8080/...`), configured separately from the issuer.
 
-## Kubernetes, GitOps, AWS (Phase 6, planned)
+## Kubernetes, GitOps, AWS (Phase 6b implemented on Kind; AWS in 6c)
+
+Implemented: see `specs/features/6b-kubernetes-gitops.md` and `infrastructure/helm/promoops/README.md`. The plan below is kept for its AWS parts.
+
 
 - Helm chart `infrastructure/helm/promoops`, with one Deployment per service.
 - Every Deployment gets probes, resource requests/limits and a restricted `securityContext` (non-root, read-only root FS, dropped capabilities).

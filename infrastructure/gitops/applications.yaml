@@ -1,0 +1,57 @@
+# One Application per environment (spec 6b, FR-6b-8). Image digests live in each environment's values file,
+# so a deployment is a reviewed commit that changes a digest; Argo CD reconciles the cluster to it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: promoops-dev
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: promoops
+  source:
+    repoURL: git://promoops-gitops/promoops.git
+    targetRevision: main
+    path: infrastructure/helm/promoops
+    helm:
+      releaseName: promoops
+      valueFiles: [values-kind.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: promoops-dev
+  syncPolicy:
+    # dev follows main automatically; drift is corrected (selfHeal) and removed objects are pruned.
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+    # Pod Security Admission enforces the restricted profile: the chart's hardening becomes an admission
+    # control (review R6b-11).
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted
+        pod-security.kubernetes.io/enforce-version: latest
+    retry:
+      limit: 5
+      backoff: { duration: 10s, factor: 2, maxDuration: 3m }
+  revisionHistoryLimit: 10
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: promoops-staging
+  namespace: argocd
+spec:
+  project: promoops
+  source:
+    repoURL: git://promoops-gitops/promoops.git
+    targetRevision: main
+    path: infrastructure/helm/promoops
+    helm:
+      releaseName: promoops
+      valueFiles: [values-staging.yaml]
+  destination:
+    # The staging EKS cluster, registered with Argo CD under this name. It is not registered locally, so
+    # an accidental sync here cannot deploy placeholder digests into the Kind cluster (review R6b-12).
+    name: staging-eks
+    namespace: promoops-staging
+  syncPolicy:
+    # Manual: promotion to staging is a deliberate sync of a reviewed commit.
+    syncOptions: [CreateNamespace=true]

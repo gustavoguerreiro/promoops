@@ -45,6 +45,24 @@ Every entry below actually happened in this repository, with the evidence named.
 - **What failed:** `ZoneInfo("America/New_York")` raised `ZoneInfoNotFoundError` on Windows, which has no system tz database.
 - **Fix:** depend on `tzdata` in both the application and the simulator.
 
+## D-31: An allow rule with no "from" (security, found by the independent reviewer, Phase 6b)
+- **What failed:** to let the developer's browser reach the published services, each NetworkPolicy had a second ingress rule listing only a port. A rule without `from` admits every source, so any pod in any namespace could reach the MCP servers, Keycloak and the object store. The smoke test passed: it only checked that pods inside the release could not get *out*.
+- **Fix:**
+  - the MCP servers are no longer published;
+  - published Services keep client addresses (`externalTrafficPolicy: Local`), and the rule admits only addresses outside the pod network;
+  - a new smoke test proves the denial from a pod in another namespace, with a positive control.
+- **Lesson:** test the direction you are protecting. An egress test cannot catch an ingress hole, and a policy is only as tight as its widest rule.
+
+## D-30: Waves that waited on themselves (correctness, found deploying through Argo CD, Phase 6b)
+- **What failed:** the databases had sync wave -1, but their ServiceAccounts (and the ConfigMaps) defaulted to wave 0. Argo CD applied wave -1, waited for it to be healthy, and the pods could not be created without their ServiceAccount.
+- **Fix:** every resource of a component carries the component's wave; configuration and NetworkPolicies come first (-2).
+- **Lesson:** an ordering annotation on one object is a promise about all its dependencies.
+
+## D-29: A migration hook and an init container waiting for each other (correctness, found on the first Kind deploy, Phase 6b)
+- **What failed:** the migration ran as a Helm post-install hook, and every application pod waited for the migrated schema in an init container. With `helm --wait`, Helm runs post-install hooks only after the pods are Ready, so each side waited for the other until the timeout.
+- **Fix:** with an in-cluster database the migration is a regular Job, applied after the database and named by a hash of its pod template. With an external database it stays a pre-install/PreSync hook, which can run first.
+- **Lesson:** "wait for X" plus "X waits for me" is a deadlock even across tools. Draw who waits for whom before choosing hooks.
+
 ## D-28: A label name that Prometheus already owned (observability, found by the independent reviewer, Phase 6a)
 - **What failed:** the job metrics used a label called `job`. Prometheus reserves `job` for the scrape target, so it silently renamed ours to `exported_job`. The dashboard's per-job panels collapsed into one series, and a runbook query for the reconciliation job always returned nothing, which would tell an operator that reconciliation never ran.
 - **Fix:** the label is `job_name`. A unit test forbids `job` on any family, and the E2E now evaluates every dashboard expression and checks the per-job split.

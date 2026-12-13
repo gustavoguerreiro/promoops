@@ -1,0 +1,700 @@
+{
+  "realm": "promoops",
+  "enabled": true,
+  "displayName": "PromoOps (local development)",
+  "sslRequired": "none",
+  "accessTokenLifespan": 300,
+  "registrationAllowed": false,
+  "clientScopes": [
+    {
+      "name": "basic",
+      "description": "Subject claim (Keycloak 25+ moved `sub` into this scope).",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "false",
+        "display.on.consent.screen": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "sub",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": {
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "inventory:read",
+      "description": "Read stock levels and availability. Binds the token audience to inventory-mcp (ADR-0004).",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "inventory-mcp-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "${PROMOOPS_INVENTORY_MCP_RESOURCE:http://localhost:8101/mcp}",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "orders:read",
+      "description": "Read order status and purchase orders. Binds the token audience to orders-mcp (ADR-0004).",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "orders-mcp-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "${PROMOOPS_ORDERS_MCP_RESOURCE:http://localhost:8102/mcp}",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "logistics:read",
+      "description": "Freight quotes, delivery estimates, shipment tracking. Binds the token audience to logistics-mcp (ADR-0004).",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "logistics-mcp-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "${PROMOOPS_LOGISTICS_MCP_RESOURCE:http://localhost:8103/mcp}",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "catalog:read",
+      "description": "Product search, details, decoration options and price breakdowns. Binds the token audience to catalog-mcp (ADR-0004).",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "catalog-mcp-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "${PROMOOPS_CATALOG_MCP_RESOURCE:http://localhost:8104/mcp}",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "agent:run",
+      "description": "Ask the agent through the API (spec 4a). Binds the token audience to promoops-api.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "promoops-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "orders:draft",
+      "description": "Create PO drafts from your own quotes (spec 4b). Audience: orders-mcp.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "orders-draft-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "${PROMOOPS_ORDERS_MCP_RESOURCE:http://localhost:8102/mcp}",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "orders:request_approval",
+      "description": "Submit your PO drafts for approval (spec 4b). Audience: orders-mcp.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "orders-request_approval-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "${PROMOOPS_ORDERS_MCP_RESOURCE:http://localhost:8102/mcp}",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "orders:approve",
+      "description": "Approve or reject PO approval requests through the API (spec 4b). Audience: promoops-api.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "orders-approve-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "promoops-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "orders:execute",
+      "description": "Send your approved PO to the ERP (spec 4c). Audience: orders-mcp.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "orders-execute-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "${PROMOOPS_ORDERS_MCP_RESOURCE:http://localhost:8102/mcp}",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "name": "audit:read",
+      "description": "Read the audit trail and LLM usage through the API (spec 5). Audience: promoops-api.",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audit-read-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "promoops-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "defaultDefaultClientScopes": [
+    "basic"
+  ],
+  "defaultOptionalClientScopes": [],
+  "clients": [
+    {
+      "clientId": "promoops-demo-agent",
+      "name": "Demo agent (machine identity)",
+      "description": "Confidential client used by `make demo` and the E2E tests. May request inventory:read, orders:read, logistics:read, catalog:read; MCP servers accept only single-audience tokens, so request one scope per token.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${DEMO_AGENT_CLIENT_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect",
+      "defaultClientScopes": [
+        "basic"
+      ],
+      "optionalClientScopes": [
+        "inventory:read",
+        "orders:read",
+        "logistics:read",
+        "catalog:read"
+      ]
+    },
+    {
+      "clientId": "promoops-agent",
+      "name": "PromoOps agent orchestrator (machine identity, Phase 3)",
+      "description": "Agent orchestrator (spec 3/4a). Read scopes only, one per token. May exchange a user's token (RFC 8693) for MCP tokens limited to that user's roles.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${AGENT_CLIENT_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect",
+      "defaultClientScopes": [
+        "basic"
+      ],
+      "optionalClientScopes": [
+        "inventory:read",
+        "orders:read",
+        "logistics:read",
+        "catalog:read",
+        "orders:draft",
+        "orders:request_approval",
+        "orders:execute"
+      ],
+      "attributes": {
+        "standard.token.exchange.enabled": "true"
+      }
+    },
+    {
+      "clientId": "promoops-no-scope-client",
+      "name": "Negative-test client",
+      "description": "May address inventory-mcp (audience) but is never granted inventory:read: demonstrates HTTP 403.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${DEMO_NOSCOPE_CLIENT_SECRET}",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect",
+      "defaultClientScopes": [
+        "basic"
+      ],
+      "optionalClientScopes": [],
+      "protocolMappers": [
+        {
+          "name": "inventory-mcp-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "${PROMOOPS_INVENTORY_MCP_RESOURCE:http://localhost:8101/mcp}",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "promoops-web",
+      "name": "PromoOps web UI (Phase 5)",
+      "description": "Public browser client: Authorization Code + PKCE (S256) only. Tokens are for the API and may be exchanged by promoops-agent (spec 4a).",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect",
+      "redirectUris": [
+        "http://localhost:5180/*",
+        "http://localhost:15180/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5180",
+        "http://localhost:15180"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5180/*##http://localhost:15180/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "agent-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "promoops-agent",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
+        },
+        {
+          "name": "username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "config": {
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic"
+      ],
+      "optionalClientScopes": [
+        "agent:run",
+        "inventory:read",
+        "orders:approve",
+        "orders:read",
+        "logistics:read",
+        "audit:read"
+      ]
+    },
+    {
+      "clientId": "promoops-e2e-login",
+      "name": "TEST ONLY: password grant for automated E2E",
+      "description": "Confidential client with the resource-owner password grant so E2E tests can log in synthetic users without a browser. Local development only; never deploy (spec 4a §9).",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${E2E_LOGIN_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "agent-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "promoops-agent",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "false"
+          }
+        },
+        {
+          "name": "username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-property-mapper",
+          "config": {
+            "user.attribute": "username",
+            "claim.name": "preferred_username",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ],
+      "defaultClientScopes": [
+        "basic"
+      ],
+      "optionalClientScopes": [
+        "agent:run",
+        "inventory:read",
+        "orders:approve",
+        "orders:read",
+        "logistics:read",
+        "audit:read"
+      ]
+    }
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "sales_rep",
+        "description": "Sales representative: stock checks, quotes, PO drafts (4b)."
+      },
+      {
+        "name": "support_agent",
+        "description": "Customer support: order status and shipment tracking."
+      },
+      {
+        "name": "warehouse_operator",
+        "description": "Warehouse operator: stock levels and freight."
+      },
+      {
+        "name": "ops_manager",
+        "description": "Operations manager: everything above; approves POs (4b)."
+      },
+      {
+        "name": "auditor",
+        "description": "Security auditor: read-only audit trail (4b+). No business scopes."
+      },
+      {
+        "name": "svc_reader",
+        "description": "Machine identities (demo client, agent client credentials): the four read scopes."
+      }
+    ]
+  },
+  "scopeMappings": [
+    {
+      "clientScope": "inventory:read",
+      "roles": [
+        "sales_rep",
+        "support_agent",
+        "warehouse_operator",
+        "ops_manager",
+        "svc_reader"
+      ]
+    },
+    {
+      "clientScope": "orders:read",
+      "roles": [
+        "sales_rep",
+        "support_agent",
+        "ops_manager",
+        "svc_reader"
+      ]
+    },
+    {
+      "clientScope": "logistics:read",
+      "roles": [
+        "sales_rep",
+        "support_agent",
+        "warehouse_operator",
+        "ops_manager",
+        "svc_reader"
+      ]
+    },
+    {
+      "clientScope": "catalog:read",
+      "roles": [
+        "sales_rep",
+        "support_agent",
+        "ops_manager",
+        "svc_reader"
+      ]
+    },
+    {
+      "clientScope": "agent:run",
+      "roles": [
+        "sales_rep",
+        "support_agent",
+        "warehouse_operator",
+        "ops_manager"
+      ]
+    },
+    {
+      "clientScope": "orders:draft",
+      "roles": [
+        "sales_rep",
+        "ops_manager"
+      ]
+    },
+    {
+      "clientScope": "orders:request_approval",
+      "roles": [
+        "sales_rep",
+        "ops_manager"
+      ]
+    },
+    {
+      "clientScope": "orders:approve",
+      "roles": [
+        "ops_manager"
+      ]
+    },
+    {
+      "clientScope": "orders:execute",
+      "roles": [
+        "sales_rep",
+        "ops_manager"
+      ]
+    },
+    {
+      "clientScope": "audit:read",
+      "roles": [
+        "auditor",
+        "ops_manager"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "rita.rep",
+      "enabled": true,
+      "email": "rita.rep@promoops.test",
+      "emailVerified": true,
+      "firstName": "Rita",
+      "lastName": "Rep",
+      "realmRoles": [
+        "sales_rep"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "id": "df063711-178d-529e-90d9-3219726c2fac"
+    },
+    {
+      "username": "sam.support",
+      "enabled": true,
+      "email": "sam.support@promoops.test",
+      "emailVerified": true,
+      "firstName": "Sam",
+      "lastName": "Support",
+      "realmRoles": [
+        "support_agent"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "id": "a84caa6f-7496-5683-ac5d-266626650920"
+    },
+    {
+      "username": "will.warehouse",
+      "enabled": true,
+      "email": "will.warehouse@promoops.test",
+      "emailVerified": true,
+      "firstName": "Will",
+      "lastName": "Warehouse",
+      "realmRoles": [
+        "warehouse_operator"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "id": "663c686d-3a7e-541c-b1a3-91819056ba4c"
+    },
+    {
+      "username": "olivia.ops",
+      "enabled": true,
+      "email": "olivia.ops@promoops.test",
+      "emailVerified": true,
+      "firstName": "Olivia",
+      "lastName": "Ops",
+      "realmRoles": [
+        "ops_manager"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "id": "1e563cac-8abb-567c-ab98-d930fe53d816"
+    },
+    {
+      "username": "otto.ops",
+      "enabled": true,
+      "email": "otto.ops@promoops.test",
+      "emailVerified": true,
+      "firstName": "Otto",
+      "lastName": "Ops",
+      "realmRoles": [
+        "ops_manager"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "id": "0c9f5fa1-2921-55ab-9d47-6a87d041326b"
+    },
+    {
+      "username": "andy.auditor",
+      "enabled": true,
+      "email": "andy.auditor@promoops.test",
+      "emailVerified": true,
+      "firstName": "Andy",
+      "lastName": "Auditor",
+      "realmRoles": [
+        "auditor"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DEMO_USERS_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "id": "b469066d-9517-593c-8861-237b09fc7774"
+    },
+    {
+      "username": "service-account-promoops-demo-agent",
+      "enabled": true,
+      "serviceAccountClientId": "promoops-demo-agent",
+      "realmRoles": [
+        "svc_reader"
+      ]
+    },
+    {
+      "username": "service-account-promoops-agent",
+      "enabled": true,
+      "serviceAccountClientId": "promoops-agent",
+      "realmRoles": [
+        "svc_reader"
+      ]
+    }
+  ],
+  "bruteForceProtected": true,
+  "failureFactor": 10
+}

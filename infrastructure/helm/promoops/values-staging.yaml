@@ -1,0 +1,81 @@
+# Staging on AWS (spec 6b/6c): the shape of a shared environment. VALIDATED ONLY (helm template + kubeconform);
+# nothing is deployed to AWS by this project. Managed services replace the in-cluster dependencies:
+# RDS (PostgreSQL), ElastiCache (Redis), S3 (assets), and an external identity provider.
+global:
+  registry: 123456789012.dkr.ecr.us-east-1.amazonaws.com   # placeholder account; images by digest only
+
+images:
+  app:        { repository: promoops,             digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+  web:        { repository: promoops-web,         digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+  legacyErp:  { repository: promoops-legacy-erp,  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+  carrierSim: { repository: promoops-carrier-sim, digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+  catalogSim: { repository: promoops-catalog-sim, digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000" }
+
+appEnv:
+  PROMOOPS_OIDC_ISSUER: https://auth.promoops.example.internal/realms/promoops
+  # Audience identifiers registered at the identity provider for this environment.
+  PROMOOPS_INVENTORY_MCP_RESOURCE: https://inventory-mcp.promoops.example.internal/mcp
+  PROMOOPS_ORDERS_MCP_RESOURCE: https://orders-mcp.promoops.example.internal/mcp
+  PROMOOPS_LOGISTICS_MCP_RESOURCE: https://logistics-mcp.promoops.example.internal/mcp
+  PROMOOPS_CATALOG_MCP_RESOURCE: https://catalog-mcp.promoops.example.internal/mcp
+  PROMOOPS_OIDC_JWKS_URL: https://auth.promoops.example.internal/realms/promoops/protocol/openid-connect/certs
+  PROMOOPS_REDIS_URL: rediss://promoops-staging.cache.example.internal:6379/0
+  PROMOOPS_TRACING_ENABLED: "true"
+  PROMOOPS_OTLP_ENDPOINT: http://otel-collector.observability:4318
+
+keycloak:
+  testClients: false   # no password-grant test client outside local test environments (spec 4a)
+
+# Managed services inside the VPC only. HTTPS goes to the VPC's interface endpoints (S3, the identity
+# provider behind a private endpoint), never 0.0.0.0/0: no open egress path (review R6b-09).
+_vpc: &vpcServices
+  - { cidr: 10.20.0.0/16, port: 5432 }   # RDS in the private data subnets
+  - { cidr: 10.20.0.0/16, port: 6379 }   # ElastiCache
+  - { cidr: 10.20.0.0/16, port: 443 }    # S3 and identity-provider interface endpoints
+_otel: &otel
+  - { namespace: observability, port: 4318 }   # OpenTelemetry collector
+
+migrations:
+  # External database: migrate before the new version starts.
+  hook: true
+
+networkPolicies:
+  jobs:
+    migrate: { job: true, egressExternal: *vpcServices }
+
+seed:
+  enabled: false
+
+ingress:
+  enabled: true
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+
+components:
+  postgres: { enabled: false }        # RDS
+  redis: { enabled: false }           # ElastiCache
+  object-storage: { enabled: false }  # S3
+  keycloak: { enabled: false }        # managed or separately operated identity provider
+  inventory-mcp: { replicas: 2, hpa: { enabled: true }, egressExternal: *vpcServices, egressToNamespaces: *otel }
+  orders-mcp: { replicas: 2, hpa: { enabled: true }, egressExternal: *vpcServices, egressToNamespaces: *otel }
+  logistics-mcp: { replicas: 2, hpa: { enabled: true }, egressExternal: *vpcServices, egressToNamespaces: *otel }
+  catalog-mcp:
+    replicas: 2
+    hpa: { enabled: true }
+    egressExternal: *vpcServices
+    egressToNamespaces: *otel
+    env: { PROMOOPS_STORAGE_INTERNAL_ENDPOINT: https://s3.us-east-1.amazonaws.com, PROMOOPS_STORAGE_PUBLIC_ENDPOINT: https://s3.us-east-1.amazonaws.com }
+  api:
+    hpa: { enabled: true }
+    pdb: { enabled: true, minAvailable: 1 }
+    egressExternal: *vpcServices
+    egressToNamespaces: *otel
+    env:
+      PROMOOPS_DASHBOARD_ORIGINS: '["https://promoops.example.internal"]'
+      PROMOOPS_AGENT_TOKEN_URL: https://auth.promoops.example.internal/realms/promoops/protocol/openid-connect/token
+  worker: { egressExternal: *vpcServices, egressToNamespaces: *otel }
+  beat: { egressExternal: *vpcServices }
+  web: { replicas: 2, pdb: { enabled: true, minAvailable: 1 } }
+
+# Note: the simulators (ERP, carrier, catalog) and their in-cluster ERP database stay in staging because there
+# are no real systems behind PromoOps; the dashboard image for staging is built with the staging URLs (6c).

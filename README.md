@@ -67,6 +67,8 @@ make jobs        # run every background job now (they also run every minute)
 make web         # operations dashboard on http://localhost:5180 (sign in as a demo user)
 make test-web    # Playwright E2E of the dashboard through the real Keycloak login
 make obs-up      # Prometheus :9090, Jaeger :16686, Grafana :3000 (admin / GRAFANA_ADMIN_PASSWORD), tracing on
+make k8s-up      # the whole platform on a local Kind cluster (needs kind, helm, kubectl; stop Compose first)
+make k8s-smoke   # smoke tests against the cluster; make k8s-gitops hands it to Argo CD
 make down        # stop (make clean also deletes volumes)
 ```
 

@@ -1,0 +1,37 @@
+# Local Kind environment ("dev"), deployed by `make k8s-up` and by Argo CD (spec 6b). Images come from the
+# Kind-local registry by digest; `kind_env.py images` (part of `make k8s-up`) rewrites the digests below after building and pushing.
+global:
+  registry: localhost:5001
+
+images:
+  app:        { repository: promoops,             digest: "sha256:6303eb82b06588a9f322db79c49addb508a98d6f041a06aae3acf55474d4505c" }
+  web:        { repository: promoops-web-kind,    digest: "sha256:2ebc38ce68f76bf54974ea264e519fd15e65c0539bb76d493fc3b7a919ef7bd2" }
+  legacyErp:  { repository: promoops-legacy-erp,  digest: "sha256:9e6d3819b43f34f2d6977fc641c8ecd4d31eb0189a28f1cc12cfd646158984c6" }
+  carrierSim: { repository: promoops-carrier-sim, digest: "sha256:c4d6f27e3e70541fd33a1720527df3706d7c80273d90a7c950c818554c82498e" }
+  catalogSim: { repository: promoops-catalog-sim, digest: "sha256:f7b2435960049920874c3117e2c1aacefd6153e2ec7f2f8b15b8cb8b5801e28e" }
+
+keycloak:
+  testClients: true   # local test environment: the smoke tests log in with the E2E password-grant client
+
+seed:
+  enabled: true
+
+# Host access (127.0.0.1 on the developer machine) through Kind port mappings: infrastructure/kind/cluster.yaml.
+# Only what a browser needs is published; the MCP servers are reached by the smoke tests through
+# `kubectl port-forward` (review R6b-01), so they accept that Host header too.
+components:
+  web: { nodePort: 30518 }
+  api:
+    nodePort: 30800
+    # A real HPA reading metrics-server: one node shows the mechanism, not capacity.
+    hpa: { enabled: true, minReplicas: 1, maxReplicas: 2, cpuUtilization: 80 }
+  keycloak: { nodePort: 30180 }
+  object-storage: { nodePort: 30333 }   # presigned asset links are opened by the browser
+  inventory-mcp:
+    env: { PROMOOPS_INVENTORY_MCP_ALLOWED_HOSTS: '["inventory-mcp:8101","localhost:18101"]' }
+  orders-mcp:
+    env: { PROMOOPS_ORDERS_MCP_ALLOWED_HOSTS: '["orders-mcp:8102","localhost:18102"]' }
+  logistics-mcp:
+    env: { PROMOOPS_LOGISTICS_MCP_ALLOWED_HOSTS: '["logistics-mcp:8103","localhost:18103"]' }
+  catalog-mcp:
+    env: { PROMOOPS_CATALOG_MCP_ALLOWED_HOSTS: '["catalog-mcp:8104","localhost:18104"]' }

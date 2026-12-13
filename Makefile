@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help bootstrap up seed demo agent reconcile jobs web web-dev obs-up obs-down test-web test test-e2e lint format typecheck check down clean
+.PHONY: help bootstrap up seed demo agent reconcile jobs web web-dev obs-up obs-down k8s-validate k8s-up k8s-deploy k8s-smoke k8s-gitops k8s-gitops-demo k8s-down test-web test test-e2e lint format typecheck check down clean
 
 help:
 	@echo "bootstrap  install locked deps, create .env with generated local secrets"
@@ -12,6 +12,7 @@ help:
 	@echo "jobs       run all background jobs now (monitoring, alerts, integration checks, reconciliation)"
 	@echo "test-web   browser E2E of the dashboard (needs make up, make seed)"
 	@echo "web        the operations dashboard (container) is on http://localhost:5180; web-dev runs Vite"
+	@echo "k8s-up     Kind cluster with the whole platform (k8s-validate, k8s-smoke, k8s-gitops, k8s-down)"
 	@echo "obs-up     start Prometheus, Jaeger and Grafana and turn tracing on (obs-down to stop)"
 	@echo "reconcile  resolve uncertain PO executions against the ERP (spec 4c)"
 	@echo "agent      ask the agent a question: make agent Q=\"...\" (scripted provider unless PROMOOPS_AGENT_LLM_MODE=anthropic)"
@@ -86,6 +87,51 @@ typecheck:
 	uv run mypy
 
 check: lint typecheck test
+
+# --------------------------------------------------------------------------------- Kubernetes (spec 6b)
+KIND ?= kind
+HELM ?= helm
+KUBECTL ?= kubectl
+K8S_ENV = KIND=$(KIND) HELM=$(HELM) KUBECTL=$(KUBECTL) uv run python scripts/k8s/kind_env.py
+KUBE_VERSION ?= 1.33.0
+
+# helm lint + render every environment + kubeconform (strict). Needs Docker (kubeconform image) and Helm.
+k8s-validate:
+	$(HELM) lint infrastructure/helm/promoops -f infrastructure/helm/promoops/values-kind.yaml
+	$(HELM) lint infrastructure/helm/promoops -f infrastructure/helm/promoops/values-staging.yaml
+	mkdir -p .k8s-render
+	$(HELM) template promoops infrastructure/helm/promoops -n promoops-dev -f infrastructure/helm/promoops/values-kind.yaml > .k8s-render/kind.yaml
+	$(HELM) template promoops infrastructure/helm/promoops -n promoops-staging -f infrastructure/helm/promoops/values-staging.yaml > .k8s-render/staging.yaml
+	MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR)/.k8s-render:/r:ro" ghcr.io/yannh/kubeconform:v0.7.0 -strict -summary -kubernetes-version $(KUBE_VERSION) /r/kind.yaml /r/staging.yaml
+	# The Argo CD manifests against the CRD schemas of the public catalog (datreeio/CRDs-catalog).
+	MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR)/infrastructure/gitops:/g:ro" ghcr.io/yannh/kubeconform:v0.7.0 -strict -summary -schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' /g
+
+# Kind cluster + local registry + metrics-server + images (by digest) + Secret + Helm release.
+# Stop the Compose stack first on small machines (make down): both together exceed 8 GB.
+k8s-up:
+	$(K8S_ENV) cluster
+	$(K8S_ENV) metrics-server
+	$(K8S_ENV) images
+	$(K8S_ENV) secrets
+	$(K8S_ENV) deploy
+
+k8s-deploy:
+	$(K8S_ENV) deploy
+
+k8s-smoke:
+	uv run --env-file .env pytest -m k8s tests/k8s
+
+# Argo CD + a read-only Git daemon serving a git-ignored mirror (a snapshot of the chart) + the Applications.
+k8s-gitops:
+	$(K8S_ENV) argocd
+	$(K8S_ENV) gitops
+
+# A committed change and its rollback (git revert), each reconciled by Argo CD from the local mirror.
+k8s-gitops-demo:
+	$(K8S_ENV) gitops-demo
+
+k8s-down:
+	$(K8S_ENV) down
 
 down:
 	$(COMPOSE) --profile observability --profile tools down

@@ -1,0 +1,31 @@
+# Argo CD project for PromoOps (spec 6b, FR-6b-8): which repository, which namespaces, and which
+# cluster-scoped kinds the applications may manage. Everything else is refused by Argo CD.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: promoops
+  namespace: argocd
+spec:
+  description: PromoOps platform (portfolio project; synthetic data, simulated integrations)
+  sourceRepos:
+    # Local demo: a read-only Git daemon in the Kind network. In a real setup: the GitHub repository.
+    - git://promoops-gitops/promoops.git
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: promoops-dev }
+    - { name: staging-eks, namespace: promoops-staging }
+  clusterResourceWhitelist:
+    - { group: "", kind: Namespace }
+  # Exactly the kinds the chart renders: no Roles, RoleBindings or Secrets from Git (review R6b-12).
+  namespaceResourceWhitelist:
+    - { group: "", kind: ServiceAccount }
+    - { group: "", kind: Service }
+    - { group: "", kind: ConfigMap }
+    - { group: "", kind: PersistentVolumeClaim }
+    - { group: apps, kind: Deployment }
+    - { group: batch, kind: Job }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+    - { group: networking.k8s.io, kind: Ingress }
+    - { group: autoscaling, kind: HorizontalPodAutoscaler }
+    - { group: policy, kind: PodDisruptionBudget }
+  orphanedResources:
+    warn: true

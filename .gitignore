@@ -28,3 +28,5 @@ build/
 .vscode/
 .DS_Store
 Thumbs.db
+.k8s-render/
+/.gitops/

@@ -49,6 +49,10 @@ Each row names the boundary where the property is proven. Status is updated as t
 | Spans carry no identifiers, URLs, client data or exception text | Exporter + every service (E2E) | `test_redaction_strips_identifiers_urls_clients_and_exceptions`, `test_spans_record_status_and_code_not_exception_text`, `test_no_service_exports_identifiers_urls_or_exception_text` | P6a |
 | Dashboard container: strict CSP, security headers, non-root, read-only, no capabilities | Container (E2E) | `tests/e2e/test_web_container_e2e.py` | P6a |
 | Grafana refuses anonymous access | Grafana (E2E) | `test_grafana_dashboard_is_provisioned` | P6a |
+| NetworkPolicies: listed flows allowed, unlisted flows time out, no entry from other namespaces | Kind cluster | `tests/k8s/test_smoke.py` (`test_network_policies_allow_listed_flows_and_deny_the_rest`, `test_pods_outside_the_release_cannot_get_in`) plus a manual counter-proof | P6b |
+| Restricted pods, PSA enforced, no service-account tokens | Kind cluster | `test_pods_run_restricted` | P6b |
+| Secret built in memory; DSN passwords quoted; missing keys refused | Script | `tests/unit/test_kind_env.py` | P6b |
+| Every image pinned by digest; chart copies match their sources | Chart | `tests/unit/test_helm_chart_files.py` | P6b |
 | Approval bypass, replay, payload tampering, concurrent execution | orders-mcp / API | — | P4 |
 | Malicious S3 object identifiers | catalog-mcp | — | P2 |
 | Prompt-injection "submit 50,000 units without approval" | Execution boundary | — | P4 |

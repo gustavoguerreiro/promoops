@@ -1,5 +1,23 @@
 # Engineering Changelog
 
+## 2026-12-13: Phase 6b (Kubernetes with Helm and Kind; GitOps with Argo CD)
+- **Spec:** `specs/features/6b-kubernetes-gitops.md`; chart guide `infrastructure/helm/promoops/README.md`.
+- **Implemented:**
+  - One Helm chart for the platform: 16 components, hardened pods, default-deny NetworkPolicies, probes, HPA/PDB where meaningful, a migration Job (hook mode for external databases), seeds, Ingress for staging.
+  - Kind cluster (pinned node) with a local registry; every image by digest; metrics-server and Argo CD from checksum-verified manifests.
+  - Secret built from `.env` in memory; PSA `restricted` enforced.
+  - `wait_for_schema` init container.
+  - Argo CD v3.6.6 with an AppProject and per-environment Applications, syncing from a local Git mirror.
+  - `make k8s-validate / k8s-up / k8s-smoke / k8s-gitops / k8s-gitops-demo / k8s-down`.
+- **Deployed and tested on Kind:** 16/16 Deployments available. 14 smoke tests pass: an agent run end to end, NetworkPolicy denials (including from another namespace), PSA and the HPA's metrics. NetworkPolicy enforcement was confirmed by a counter-proof. Argo CD reconciled a committed change (2 dashboard replicas) and its `git revert`.
+- **Found while deploying:** the hook/init-container deadlock (D-29), sync waves without their dependencies (D-30), and a host suspend that broke the control plane's credentials (documented).
+- **Review:** 18 findings (`docs/reviews/phase-6b-review.md`), including the open NodePort rule (D-31) and the worker OOM. All fixed or documented.
+- **Verification:**
+  - `make lint` / `make typecheck`: clean.
+  - `make test`: 710 passed.
+  - `make k8s-validate`: 144 chart and 3 Argo CD resources valid.
+  - `make k8s-smoke`: 14 passed against the Argo CD-managed deployment.
+
 ## 2026-12-12: Phase 6a (observability and the complete container deployment)
 - **Spec:** `specs/features/6a-observability-and-containers.md`.
 - **Implemented:**

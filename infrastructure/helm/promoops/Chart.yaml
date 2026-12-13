@@ -1,0 +1,7 @@
+apiVersion: v2
+name: promoops
+description: PromoOps secure AI integration platform (portfolio project; synthetic data, simulated integrations).
+type: application
+version: 0.6.0
+appVersion: "0.6.0"
+kubeVersion: ">=1.30.0-0"
