@@ -30,3 +30,11 @@ build/
 Thumbs.db
 .k8s-render/
 /.gitops/
+.scan/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl.bak
+backend.hcl

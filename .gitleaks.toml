@@ -1,0 +1,3 @@
+# gitleaks (spec 6c, FR-6c-7): the default rules, no allowances.
+[extend]
+useDefault = true

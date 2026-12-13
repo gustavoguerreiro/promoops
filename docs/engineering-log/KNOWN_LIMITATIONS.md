@@ -113,6 +113,17 @@
 - **The local Git daemon installs `git-daemon` from Alpine's repository when it starts** (the base image is pinned by digest, the package is not), so it needs the network on every restart. It serves plaintext `git://`, read-only, on the Kind Docker network only.
 - **Staging values are a target shape:** they render and validate, but use placeholder hosts, account IDs and digests.
 
+## CI and AWS (Phase 6c)
+- **The workflows have never run on GitHub:** the repository has not been pushed (that needs Gustavo's approval). They are validated with actionlint, and every `make` target they call has run locally with a developer `.env` (CI-specific differences were reviewed, R6c-01/07, but only a real run proves them).
+- **Terraform is validated, not planned or applied.** Placeholder account ID and hosts. The EKS Kubernetes version (`1.34`) and instance types need checking against the account's region before a real plan.
+- **External Secrets and the ingress controller are assumed on the cluster;** their installation is not defined yet.
+- **Promotion pull requests** opened with `GITHUB_TOKEN` do not trigger CI, and the repository must allow Actions to create pull requests. Use a GitHub App token for that step before relying on it (review R6c-05).
+- **Images are published to GHCR,** which staging pulls from (a pull secret if the packages are private). ECR repositories are defined for a later switch to an OIDC-authenticated push.
+- **EKS access:** the API endpoint is private (reachable only from inside the VPC), and the Terraform applier gets cluster admin through the module's creator option. Production should use explicit access entries.
+- **No restore drills** for RDS or S3 have been run (assumptions in `docs/infrastructure/aws.md`).
+- **Two scoped scan exceptions** (`docs/security/scan-exceptions.md`): Keycloak's writable root filesystem (Kind only), and the EKS module's default node egress.
+
+## Testing
 - Tests that need PostgreSQL are skipped with an explicit reason if Docker is unavailable.
 - JWKS fetching is replaced by an in-memory transport in the unit, contract and API suites. Real Keycloak JWKS is covered only by `make test-e2e`.
 - No load or performance tests yet (NFR-07 is a target, not a measured result).

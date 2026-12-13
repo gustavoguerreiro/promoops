@@ -1,0 +1,7 @@
+# Copy to backend.hcl (git-ignored) for a real environment. The state bucket must be versioned, encrypted
+# with a KMS key and readable only by the deploy role: state holds the Redis auth token.
+bucket       = "promoops-terraform-state-<account-id>"
+key          = "staging/terraform.tfstate"
+region       = "us-east-1"
+encrypt      = true
+use_lockfile = true

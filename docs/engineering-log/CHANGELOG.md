@@ -1,5 +1,21 @@
 # Engineering Changelog
 
+## 2026-12-13: Phase 6c (CI/CD, Terraform for AWS, scanning); Phase 6 complete
+- **Spec:** `specs/features/6c-ci-terraform.md`; AWS design `docs/infrastructure/aws.md`.
+- **Implemented:**
+  - GitHub Actions:
+    - `ci.yml`: lint, types, tests, dashboard, Helm, Terraform, scans, images;
+    - `e2e.yml`: the Compose stack, backend E2E and Playwright;
+    - `release.yml`: after CI, GHCR images with provenance and SBOM, and one promotion PR pinning their digests.
+  - Workflow hardening: actions pinned by SHA, least-privilege tokens.
+  - Terraform: VPC (three tiers, endpoints, flow logs); private EKS with KMS, Pod Identity and network-policy enforcement; RDS, ElastiCache, S3, ECR, Secrets Manager; least-privilege IAM; a staging environment.
+  - `make ci-lint / tf-validate / scan`: gitleaks, pip-audit, npm audit, Trivy config and images.
+- **Found by the scans and fixed:**
+  - fixable OS vulnerabilities, and pip's vendored packages in the runtime images: Debian 13 base, security updates at build, pip removed from the runtime, Alpine updates for the dashboard image;
+  - two scoped, documented exceptions (`docs/security/scan-exceptions.md`).
+- **Review:** 12 findings (`docs/reviews/phase-6c-review.md`), including a CI job that needed `.env` and a registry mismatch between release and staging. All fixed or documented.
+- **Not done (needs approval):** no workflow has run on GitHub (not pushed), and no Terraform plan or apply.
+
 ## 2026-12-13: Phase 6b (Kubernetes with Helm and Kind; GitOps with Argo CD)
 - **Spec:** `specs/features/6b-kubernetes-gitops.md`; chart guide `infrastructure/helm/promoops/README.md`.
 - **Implemented:**

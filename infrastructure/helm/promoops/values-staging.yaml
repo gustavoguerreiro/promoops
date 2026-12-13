@@ -2,7 +2,9 @@
 # nothing is deployed to AWS by this project. Managed services replace the in-cluster dependencies:
 # RDS (PostgreSQL), ElastiCache (Redis), S3 (assets), and an external identity provider.
 global:
-  registry: 123456789012.dkr.ecr.us-east-1.amazonaws.com   # placeholder account; images by digest only
+  # Where release.yml pushes (GHCR, by digest). The ECR repositories in Terraform are for a later switch to
+  # an OIDC-authenticated push (review R6c-02); placeholder owner.
+  registry: ghcr.io/promoops-owner
 
 images:
   app:        { repository: promoops,             digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000" }

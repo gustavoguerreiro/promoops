@@ -24,6 +24,8 @@ COPY --chown=root:root nginx.conf /etc/nginx/conf.d/default.conf
 # Bake the exact origins into the Content-Security-Policy at build time (no envsubst at start, so the
 # root filesystem can stay read-only).
 USER root
+# Security updates newer than the base image (spec 6c, image scan).
+RUN apk upgrade --no-cache
 RUN sed -i "s#__API_ORIGIN__#${API_URL}#g; s#__OIDC_ORIGIN__#${OIDC_ORIGIN}#g" /etc/nginx/conf.d/default.conf
 USER 101
 COPY --from=build --chown=root:root /web/dist /usr/share/nginx/html

@@ -94,6 +94,15 @@ Authenticated employee (any role); compromised or malicious employee; external a
 | K4 | Mutable or tampered images and manifests | Every image by digest (own and third-party, node image too); upstream manifests applied only after a SHA-256 check | Implemented (6b, review R6b-10) |
 | K5 | A Git change deploys anything | AppProject limits repositories, namespaces and kinds (no Roles/RoleBindings/Secrets from Git); staging is a separate, manually synced destination | Implemented (6b) |
 
+## Phase 6c supply-chain and pipeline threats (added 2026-12-13)
+| ID | Threat | Mitigation | Status |
+|---|---|---|---|
+| S1 | A compromised or re-tagged third-party action | Every action pinned by full commit SHA | Implemented (6c) |
+| S2 | Workflow token abuse, or secrets exposed to fork pull requests | Read-only token by default, widened per job; no `pull_request_target`; CI needs no secrets | Implemented (6c) |
+| S3 | Vulnerable dependencies or images shipped | pip-audit, npm audit and Trivy image scans fail CI on fixable HIGH/CRITICAL | Implemented (6c) |
+| S4 | Secrets committed | gitleaks over the full history in CI and locally | Implemented (6c) |
+| S5 | A deployed image differs from the reviewed one | Immutable ECR tags; deployments by digest; promotion by reviewed pull request; build provenance and SBOM attached | Defined (6c), not yet run |
+
 ## Residual risks (accepted for now)
 
 - Local Keycloak runs in dev mode over HTTP. TLS termination is a deployment concern ([P6]).

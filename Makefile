@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help bootstrap up seed demo agent reconcile jobs web web-dev obs-up obs-down k8s-validate k8s-up k8s-deploy k8s-smoke k8s-gitops k8s-gitops-demo k8s-down test-web test test-e2e lint format typecheck check down clean
+.PHONY: help bootstrap up seed demo agent reconcile jobs web web-dev obs-up obs-down k8s-validate k8s-up k8s-deploy k8s-smoke k8s-gitops k8s-gitops-demo k8s-down ci-lint tf-validate scan scan-secrets scan-deps scan-config scan-images test-web test test-e2e lint format typecheck check down clean
 
 help:
 	@echo "bootstrap  install locked deps, create .env with generated local secrets"
@@ -13,6 +13,7 @@ help:
 	@echo "test-web   browser E2E of the dashboard (needs make up, make seed)"
 	@echo "web        the operations dashboard (container) is on http://localhost:5180; web-dev runs Vite"
 	@echo "k8s-up     Kind cluster with the whole platform (k8s-validate, k8s-smoke, k8s-gitops, k8s-down)"
+	@echo "scan       secret, dependency, IaC and image scans (ci-lint: workflows; tf-validate: Terraform)"
 	@echo "obs-up     start Prometheus, Jaeger and Grafana and turn tracing on (obs-down to stop)"
 	@echo "reconcile  resolve uncertain PO executions against the ERP (spec 4c)"
 	@echo "agent      ask the agent a question: make agent Q=\"...\" (scripted provider unless PROMOOPS_AGENT_LLM_MODE=anthropic)"
@@ -132,6 +133,46 @@ k8s-gitops-demo:
 
 k8s-down:
 	$(K8S_ENV) down
+
+# ------------------------------------------------------------------------------- CI, IaC, scans (spec 6c)
+# Tools run as pinned containers, so CI and a developer machine run exactly the same versions.
+DOCKER_RUN = MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR):/src" -w /src
+TRIVY = aquasec/trivy:0.77.0
+TERRAFORM ?= terraform
+TF_DIRS = infrastructure/terraform/environments/staging
+
+ci-lint:
+	$(DOCKER_RUN) rhysd/actionlint:1.7.12 -color
+
+# fmt + init -backend=false + validate. No AWS credentials and no plan or apply, ever (spec 6c, FR-6c-6).
+tf-validate:
+	$(TERRAFORM) fmt -check -recursive infrastructure/terraform
+	for d in $(TF_DIRS); do $(TERRAFORM) -chdir=$$d init -backend=false -input=false -no-color >/dev/null && $(TERRAFORM) -chdir=$$d validate -no-color || exit 1; done
+
+scan: scan-secrets scan-deps scan-config scan-images
+
+# Every commit in the history, not just the working tree.
+scan-secrets:
+	$(DOCKER_RUN) zricethezav/gitleaks:v8.30.1 git --redact --no-banner --config /src/.gitleaks.toml /src
+
+# Locked Python dependencies (third-party only) and the dashboard's npm tree.
+scan-deps:
+	mkdir -p .scan
+	uv export --frozen --no-hashes --no-emit-workspace --no-dev --format requirements-txt > .scan/requirements.txt
+	uvx pip-audit==2.9.0 -r .scan/requirements.txt --progress-spinner off
+	cd web && npm audit --audit-level=high --omit=dev
+
+# Misconfigurations in Dockerfiles, Compose, the Helm chart and Terraform (HIGH and CRITICAL fail).
+scan-config:
+	$(DOCKER_RUN) -v trivy-cache:/root/.cache $(TRIVY) config --severity HIGH,CRITICAL --exit-code 1 --ignorefile /src/.trivyignore.yaml --skip-dirs web/node_modules --skip-dirs .venv --skip-dirs .gitops --skip-dirs .mypy_cache --skip-dirs .k8s-render --skip-dirs "**/.terraform/modules/*/examples" /src
+
+# Every image built here; fixable HIGH/CRITICAL vulnerabilities fail.
+scan-images:
+	# Placeholders are enough to build (and CI has no .env): images never contain secrets.
+	docker compose --env-file .env.example build migrate legacy-erp carrier-sim catalog-sim web
+	for img in promoops:local promoops-legacy-erp:local promoops-carrier-sim:local promoops-catalog-sim:local promoops-web:local; do \
+		MSYS_NO_PATHCONV=1 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache $(TRIVY) image \
+		  --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --ignorefile /dev/null --scanners vuln $$img || exit 1; done
 
 down:
 	$(COMPOSE) --profile observability --profile tools down

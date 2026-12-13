@@ -1,0 +1,122 @@
+# Release (spec 6c, FR-6c-3): images to GHCR, then a pull request that pins their digests in the environment
+# values. That pull request is the GitOps promotion: Argo CD deploys only after it is reviewed and merged.
+# Image tags are `sha-<commit>` (traceable); deployments reference the immutable digest, never a tag.
+name: release
+
+# Only after CI passed on a main commit (review R6c-04). A merged promotion PR changes only values files: it
+# does not start a new release (review R6c-03), because it skips the build below.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  images:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      !startsWith(github.event.workflow_run.head_commit.message, 'Pin staging images to')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io/<owner>/promoops-*
+    outputs:
+      app: ${{ steps.app.outputs.digest }}
+      web: ${{ steps.web.outputs.digest }}
+      legacy-erp: ${{ steps.legacy-erp.outputs.digest }}
+      carrier-sim: ${{ steps.carrier-sim.outputs.digest }}
+      catalog-sim: ${{ steps.catalog-sim.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha }} # exactly the commit CI approved
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: app
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          provenance: mode=max
+          sbom: true
+          tags: ghcr.io/${{ github.repository_owner }}/promoops:sha-${{ github.event.workflow_run.head_sha }}
+      - id: web
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: web
+          push: true
+          provenance: mode=max
+          sbom: true
+          # Staging URLs are baked into the dashboard build (it is a static site).
+          build-args: |
+            API_URL=https://api.promoops.example.internal
+            OIDC_AUTHORITY=https://auth.promoops.example.internal/realms/promoops
+            OIDC_ORIGIN=https://auth.promoops.example.internal
+          tags: ghcr.io/${{ github.repository_owner }}/promoops-web:sha-${{ github.event.workflow_run.head_sha }}
+      - id: legacy-erp
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: integrations/legacy-erp/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/promoops-legacy-erp:sha-${{ github.event.workflow_run.head_sha }}
+      - id: carrier-sim
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: integrations/carrier-api/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/promoops-carrier-sim:sha-${{ github.event.workflow_run.head_sha }}
+      - id: catalog-sim
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: integrations/catalog-graphql/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/promoops-catalog-sim:sha-${{ github.event.workflow_run.head_sha }}
+
+  promote:
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the promotion branch
+      pull-requests: write # the promotion pull request
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with: { version: "0.13.5" }
+      - name: pin the new digests in the staging values
+        env:
+          APP: ${{ needs.images.outputs.app }}
+          WEB: ${{ needs.images.outputs.web }}
+          LEGACY_ERP: ${{ needs.images.outputs.legacy-erp }}
+          CARRIER_SIM: ${{ needs.images.outputs.carrier-sim }}
+          CATALOG_SIM: ${{ needs.images.outputs.catalog-sim }}
+        run: uv run --no-project python scripts/ci/pin_digests.py infrastructure/helm/promoops/values-staging.yaml
+      - uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          # One standing branch: a newer release updates the open promotion PR instead of adding another.
+          branch: promote/staging
+          title: "Promote ${{ github.event.workflow_run.head_sha }} to staging"
+          commit-message: "Pin staging images to ${{ github.event.workflow_run.head_sha }}"
+          body: |
+            Pins the staging image digests built from ${{ github.event.workflow_run.head_sha }}. Merging this pull request is the
+            deployment: Argo CD syncs staging from the merged values (manual sync policy).
+          labels: promotion

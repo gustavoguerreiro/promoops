@@ -69,6 +69,7 @@ make test-web    # Playwright E2E of the dashboard through the real Keycloak log
 make obs-up      # Prometheus :9090, Jaeger :16686, Grafana :3000 (admin / GRAFANA_ADMIN_PASSWORD), tracing on
 make k8s-up      # the whole platform on a local Kind cluster (needs kind, helm, kubectl; stop Compose first)
 make k8s-smoke   # smoke tests against the cluster; make k8s-gitops hands it to Argo CD
+make scan        # gitleaks, pip-audit, npm audit, Trivy (config and images); make ci-lint, make tf-validate
 make down        # stop (make clean also deletes volumes)
 ```
 
@@ -145,5 +146,5 @@ Latest recorded results are in [PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 | 3 | Agent orchestration (Anthropic + deterministic scripted provider), budgets, cost tracking, deterministic quotes | Done; reviewed by an AI reviewer; live Claude run pending approval |
 | 4 | Browser SSO, delegation, PO drafts → human approval → idempotent execution | Done: delegated agent runs (4a), PO drafts and human approval bound to a digest (4b), idempotent ERP execution and reconciliation (4c); each reviewed by an AI reviewer |
 | 5 | Celery/Redis jobs, alerts, Redis cache, React dashboard with role-based pages, Playwright E2E | Done; reviewed by an AI reviewer; inspected in a real browser |
-| 6 | Helm, Kind, GitHub Actions, Argo CD, Terraform (validated, never applied) | Planned |
+| 6 | Observability (6a); Helm, Kind, Argo CD (6b); GitHub Actions, Terraform for AWS, scanning (6c) | Done locally: Kind deployment tested, workflows and Terraform validated (never run on GitHub or applied to AWS); each slice reviewed by an AI reviewer |
 | 7 | Hardening, performance, demo and interview prep | Planned |

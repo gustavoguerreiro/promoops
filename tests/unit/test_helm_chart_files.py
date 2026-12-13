@@ -30,3 +30,20 @@ def test_kind_values_pin_every_image_by_digest() -> None:
     )
     for name, image in values["images"].items():
         assert image["digest"].startswith("sha256:") and "tag" not in image, name
+
+
+def test_only_keycloak_has_a_writable_root_filesystem() -> None:
+    """Compensating control for the scoped Trivy exception KSV-0014 (docs/security/scan-exceptions.md)."""
+    import yaml
+
+    values = yaml.safe_load((ROOT / "infrastructure/helm/promoops/values.yaml").read_text(encoding="utf-8"))
+    writable = [
+        name
+        for name, component in values["components"].items()
+        if component.get("security", {}).get("readOnlyRootFilesystem") is False
+    ]
+    assert writable == ["keycloak"]
+    for env in ("values-kind.yaml", "values-staging.yaml"):
+        overrides = yaml.safe_load((ROOT / "infrastructure/helm/promoops" / env).read_text(encoding="utf-8"))
+        for name, component in (overrides.get("components") or {}).items():
+            assert (component or {}).get("security", {}).get("readOnlyRootFilesystem") is not False, (env, name)

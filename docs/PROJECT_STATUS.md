@@ -3,10 +3,11 @@
 Last updated: 2026-12-13.
 
 ## Current phase
-**Phase 6 in progress.**
+**Phase 6 complete.**
 - **6a, observability and containers:** Locally verified, Independently reviewed (`docs/reviews/phase-6a-review.md`), committed.
 - **6b, Kubernetes and GitOps:** Locally verified on Kind, Independently reviewed (`docs/reviews/phase-6b-review.md`), committed.
-- **Next: 6c** (GitHub Actions, Terraform validated only, scanning), then **Phase 7** (Gustavo asked to continue straight on).
+- **6c, CI/CD, Terraform and scanning:** workflows validated (actionlint), Terraform validated (never planned or applied), all scans clean or with scoped exceptions; Independently reviewed (`docs/reviews/phase-6c-review.md`); committed. No workflow has run on GitHub yet (not pushed).
+- **Next: Phase 7** (hardening, performance, demo and interview preparation); Gustavo asked to continue straight on.
 - Phases 1–5 are complete and committed; each slice was independently reviewed.
 - Human review is pending for everything.
 
@@ -39,9 +40,12 @@ Last updated: 2026-12-13.
 | Check | Result |
 |---|---|
 | `make lint` / `make typecheck` | clean / clean (113 files); frontend `tsc -b` and `oxlint` clean; `npm run build` OK |
-| `make test` | **710 passed** (E2E, k8s and live deselected) |
+| `make test` | **713 passed** (E2E, k8s and live deselected) |
 | `make k8s-validate` | 144 chart + 3 Argo CD resources valid (kubeconform, strict) |
 | `make k8s-smoke` | **14 passed** on Kind, release managed by Argo CD (agent run, NetworkPolicies, PSA, HPA) |
+| `make ci-lint` / `make tf-validate` | 3 workflows, 0 errors / Terraform valid (init -backend=false) |
+| `make scan` | gitleaks: no leaks in history; pip-audit and npm audit: 0; Trivy config: clean outside 2 scoped exceptions; Trivy images: no fixable HIGH/CRITICAL in the 5 images |
+| E2E on the rebuilt images (Debian 13, no pip) | `make test-e2e`: 56 passed, 15 skipped (observability profile not running); `make test-web`: 10 passed |
 | `make clean && make obs-up && make seed` | fresh install: 19 services healthy; 40 ERP factory orders; 9 customer assignments |
 | `make test-e2e` | **71 passed** (Phases 1–5, plus observability: targets, metric families, dashboard expressions, one distributed trace, trace privacy, Grafana auth; plus the dashboard container) |
 | `make test-web` | **10 passed** against the dashboard container (Playwright through the real Keycloak login) |
@@ -50,7 +54,7 @@ Last updated: 2026-12-13.
 | `pytest -m live_llm` | **not run**: paid; Gustavo declined for now (2026-12-11) |
 
 ## In progress
-- Phase 6c: GitHub Actions workflows, Terraform for AWS (fmt/validate only, never applied), image/dependency/secret scanning.
+- Phase 7: hardening, performance, demo and interview preparation.
 
 ## Remaining tasks (next phases)
 - Still open from earlier phases: `audit_events` for transport-level rejections, least-privilege DB roles.
@@ -70,5 +74,6 @@ Last updated: 2026-12-13.
 ADR-0001 (single distribution), ADR-0004 (scope-bound audience instead of RFC 8707), stale-data allocation policy (avoid vs. only flag warehouses with stale data), audit fail-open for reads, repository license.
 
 ## Next recommended action
-1. Phase 6c: spec, then CI workflows (validated locally with actionlint) and Terraform (validate only).
+1. Phase 7: spec, then hardening and portfolio preparation.
+2. Gustavo: decide whether to push to GitHub (the workflows then run for real) — nothing is pushed without approval.
 2. Gustavo: `make obs-up` and open Grafana (http://localhost:3000) and Jaeger (http://localhost:16686); approve (or not) one paid `live_llm` run; review the security-sensitive files.

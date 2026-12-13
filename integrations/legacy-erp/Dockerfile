@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Legacy ERP simulator image. Build context: repository root (needs uv.lock, the WSDL contract and the legacy DDL).
 
-FROM python:3.13-slim-bookworm AS build
+FROM python:3.13-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
@@ -14,7 +14,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY integrations/legacy-erp/src integrations/legacy-erp/src
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --package promoops-legacy-erp-sim
 
-FROM python:3.13-slim-bookworm AS runtime
+FROM python:3.13-slim-trixie AS runtime
+# Security updates newer than the base image, and no package manager at runtime: pip (and the copies of
+# urllib3, msgpack and setuptools it vendors) is never used by the service (spec 6c, image scan).
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && python -m pip uninstall -y pip
 RUN groupadd --system --gid 10002 erp \
  && useradd --system --uid 10002 --gid erp --no-create-home --shell /usr/sbin/nologin erp
 WORKDIR /app

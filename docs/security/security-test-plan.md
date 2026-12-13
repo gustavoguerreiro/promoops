@@ -53,6 +53,11 @@ Each row names the boundary where the property is proven. Status is updated as t
 | Restricted pods, PSA enforced, no service-account tokens | Kind cluster | `test_pods_run_restricted` | P6b |
 | Secret built in memory; DSN passwords quoted; missing keys refused | Script | `tests/unit/test_kind_env.py` | P6b |
 | Every image pinned by digest; chart copies match their sources | Chart | `tests/unit/test_helm_chart_files.py` | P6b |
+| No secrets in the Git history | Repository | `make scan-secrets` (gitleaks) | P6c |
+| No known-vulnerable dependencies (Python, npm) | Lock files | `make scan-deps` | P6c |
+| No HIGH/CRITICAL misconfigurations outside the scoped exceptions | Dockerfiles, Compose, Helm, Terraform | `make scan-config` (Trivy) | P6c |
+| No fixable HIGH/CRITICAL vulnerabilities in the images | Built images | `make scan-images` (Trivy) | P6c |
+| Promotion never keeps a stale or malformed digest | Release script | `tests/unit/test_pin_digests.py` | P6c |
 | Approval bypass, replay, payload tampering, concurrent execution | orders-mcp / API | — | P4 |
 | Malicious S3 object identifiers | catalog-mcp | — | P2 |
 | Prompt-injection "submit 50,000 units without approval" | Execution boundary | — | P4 |

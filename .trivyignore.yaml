@@ -1,0 +1,17 @@
+# Trivy exceptions (spec 6c, FR-6c-7). Each entry is scoped to the paths it covers and explained in
+# docs/security/scan-exceptions.md. Anything not listed here fails the scan.
+misconfigurations:
+  - id: KSV-0014
+    paths:
+      - "infrastructure/helm/promoops/templates/components.yaml"
+    statement: >-
+      Only Keycloak (dev mode, local Kind only; disabled in staging) has a writable root filesystem.
+      tests/unit/test_helm_chart_files.py fails if any other component turns readOnlyRootFilesystem off.
+  - id: AWS-0104
+    paths:
+      # Trivy reports the file through the module chain, so match the module file wherever it is reported.
+      - "**/.terraform/modules/cluster.eks/node_groups.tf"
+    statement: >-
+      EKS node security group egress (terraform-aws-modules default): nodes pull public images through NAT.
+      Pod egress is restricted by NetworkPolicies, enforced by the VPC CNI. Production: mirror every image
+      to ECR and restrict node egress to the VPC endpoints.
