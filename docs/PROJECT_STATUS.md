@@ -4,7 +4,7 @@ Last updated: 2026-12-13 (Phase 7a).
 
 ## Current phase
 **Phase 7a (hardening) complete; Phase 7b (portfolio: README, demo and interview material) next.**
-- **7a:** failure injection, load test, database optimization, two independent whole-repository reviews (`docs/reviews/phase-7a-review.md`). Locally verified, Independently reviewed. A clean install from a fresh clone is the last 7a step (results below once recorded).
+- **7a:** failure injection, load test, database optimization, two independent whole-repository reviews (`docs/reviews/phase-7a-review.md`), and a clean install from a fresh clone. Locally verified, Independently reviewed, committed.
 - **Phase 6** (6a observability, 6b Kubernetes and GitOps, 6c CI/CD, Terraform and scanning): complete, reviewed and committed. No workflow has run on GitHub yet (not pushed); Terraform is validated only.
 - Phases 1–5 are complete and committed; each slice was independently reviewed.
 - Human review is pending for everything.
@@ -38,6 +38,7 @@ Last updated: 2026-12-13 (Phase 7a).
 ## Latest verified results (2026-12-13, Windows 11, Docker Desktop, Python 3.13.0)
 | Check | Result |
 |---|---|
+| Phase 7a: **fresh `git clone` of `a537d5b`** into a new directory, main stack stopped | `make bootstrap` (new secrets) 10 s, `make up` 97 s, `make seed`, `make demo` complete, `make test` 728 passed, `make jobs`, `make test-e2e` 56 passed / 15 skipped, `make test-web` 10 passed: **no manual step** (AC7a-04) |
 | Phase 7a: `make lint` / `make typecheck` | clean / clean (116 files) |
 | Phase 7a: `make test` | **728 passed** (E2E, failure, k8s and live deselected) |
 | Phase 7a: `make test-e2e` / `make test-web` | 56 passed, 15 skipped (observability profile not running) / 10 passed |
@@ -58,7 +59,6 @@ Last updated: 2026-12-13 (Phase 7a).
 | `pytest -m live_llm` | **not run**: paid; Gustavo declined for now (2026-12-11) |
 
 ## In progress
-- Phase 7a: clean installation from a fresh clone (FR-7a-5).
 - Phase 7b: README rewrite, demo script and scenarios (drafted in `docs/demo/`), interview material.
 
 ## Remaining tasks
@@ -77,6 +77,6 @@ Last updated: 2026-12-13 (Phase 7a).
 ADR-0001 (single distribution), ADR-0004 (scope-bound audience instead of RFC 8707), stale-data allocation policy (avoid vs. only flag warehouses with stale data), audit fail-open for reads, repository license.
 
 ## Next recommended action
-1. Finish 7a with the fresh-clone install, then Phase 7b.
+1. Phase 7b: README rewrite (after the AI-disclosure decision), final documentation and traceability review.
 2. Gustavo: decide on the README's AI-assistance disclosure (asked before 7b writes it).
 3. Gustavo: decide whether to push to GitHub (the workflows then run for real); approve (or not) one paid `live_llm` run.

@@ -20,6 +20,7 @@
   - value-level tests for the new queries;
   - stronger failure assertions;
   - stale documentation.
+- **Clean install (FR-7a-5):** a fresh `git clone` of `a537d5b` ran bootstrap, up, seed, demo, test (728), test-e2e (56 passed, 15 skipped) and test-web (10) with no manual step.
 - **Documented, not fixed:** database owner credentials in every service (L-2, raised by R7S-02); no time-window rate limit; an injection can make the agent send an already approved order early (accepted).
 
 ## 2026-12-13: Phase 6c (CI/CD, Terraform for AWS, scanning); Phase 6 complete

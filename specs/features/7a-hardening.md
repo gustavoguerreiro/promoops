@@ -1,6 +1,6 @@
 # Feature 7a — Hardening: failure injection, performance, database, multi-reviewer, clean install
 
-Status: **Locally verified, Independently reviewed** (2026-12-13; review `docs/reviews/phase-7a-review.md`). FR-7a-5 (fresh clone) is recorded in PROJECT_STATUS when run. Phase 7, first slice. Scope: master prompt §33 Phase 7: "multi-reviewer assessment, security review, failure injection, performance tests, database optimization, reproducibility checks, clean installation validation". The documentation review, requirements traceability review, interview and demonstration preparation are 7b.
+Status: **Locally verified, Independently reviewed** (2026-12-13; review `docs/reviews/phase-7a-review.md`). FR-7a-5 verified 2026-12-14: a fresh clone of `a537d5b` installed and passed every step with no manual action (PROJECT_STATUS). Phase 7, first slice. Scope: master prompt §33 Phase 7: "multi-reviewer assessment, security review, failure injection, performance tests, database optimization, reproducibility checks, clean installation validation". The documentation review, requirements traceability review, interview and demonstration preparation are 7b.
 
 ## 1. Functional requirements
 | ID | Requirement |
