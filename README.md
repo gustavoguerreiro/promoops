@@ -8,6 +8,20 @@ PromoOps gives AI agents **narrow, authenticated and audited access to business 
 > - It does not claim to reproduce any company's internal systems.
 > - All data is synthetic, and every enterprise system (ERP, carrier, catalog, storage) is a local simulator.
 
+## Why I built this
+
+I built PromoOps because I want to work on the AI team at HIT Promotional Products. The AI Software Engineer posting describes work I find compelling:
+- MCP servers that give the team's AI agents safe access to business systems;
+- connections to SQL, a legacy ERP, REST, SOAP, GraphQL and cloud storage;
+- containers, Kubernetes and CI/CD;
+- a spec before the code, and review of every change.
+
+Rather than describe that work in a cover letter, I tried to do a small version of it, in the stack the posting names:
+- the industry's own problems: stock across warehouses, decoration lead times, freight and order status;
+- a simulated SOAP ERP shaped after the public PromoStandards services.
+
+Everything here is built on public information and synthetic data. I would like to talk about what I got right and what I would do differently with access to the real systems.
+
 ![Operations overview: alerts raised by background jobs, integration health and job status](docs/screenshots/overview.png)
 
 ## The business problem

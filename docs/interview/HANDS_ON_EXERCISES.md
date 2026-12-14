@@ -1,6 +1,6 @@
 # Hands-on exercises
 
-Practice changes that build real familiarity with the code before an interview. Each one lists the files involved and how to know it worked. Do them on a branch and throw the branch away afterwards.
+Guided changes for anyone who wants to learn the code by modifying it. Each one lists the files involved and how to know it worked. Do them on a branch and throw the branch away afterwards.
 
 1. **Break the audience check and watch the tests catch it.**
    - In `src/promoops/mcp_servers/orders/__main__.py` and `inventory/__main__.py`, set `exclusive_audience=False`, then rebuild with `make up`.

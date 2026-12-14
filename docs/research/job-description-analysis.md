@@ -1,6 +1,6 @@
 # Job Description Analysis — AI Software Engineer (HIT Promotional Products, AI Team)
 
-- Source: `HIT Promo.pdf`, provided locally by the candidate. It is kept **outside** this repository (one directory above the repo root) and is not redistributed.
+- Source: the public job posting for this role, saved locally as a PDF. The posting itself is not redistributed in this repository; requirements below are paraphrased.
 - Analysed: 2026-12-10
 - Method: every sentence of the posting was read and classified. The IDs below (`R-xx`, `B-xx`, `D-xx`, `P-xx`) are used in [`../requirements-traceability-matrix.md`](../requirements-traceability-matrix.md).
 
@@ -14,7 +14,7 @@ This analysis shapes the project in three ways:
 
 1. MCP is the centrepiece, not a wrapper. Tool design, schema validation and auth are where the depth goes.
 2. "Safe access" means authorization must be enforced at the server boundary. Hoping the LLM behaves is not enough.
-3. The hiring process includes a 2–3 hour take-home ("build an MCP server with one tool") and a live session where the candidate explains and modifies that code. Phase 1 of this project rehearses exactly that shape: one MCP server, one well-designed tool, real auth, real tests.
+3. The posting favours small, complete, demonstrable increments. Phase 1 is therefore one MCP server with one well-designed tool, real authentication and real tests, before anything else is added.
 
 ## 2. Classified requirements
 
@@ -83,17 +83,6 @@ From R-02 and D-04: containers, Kubernetes, CI/CD, GitOps, and one major cloud. 
 ### 2.7 Business domain expectations
 
 From D-11 and the company's industry: distribution, manufacturing and warehouse operations. That covers inventory, production, decoration, order status and shipment. See [`business-domain.md`](business-domain.md).
-
-### 2.8 Hiring process expectations
-
-| Step | Implication for this project |
-|---|---|
-| Public code link, with a statement of **which parts are the candidate's own work** | The candidate states this in the application itself |
-| Five-sentence answer: "an integration that failed and how you repaired it" | `docs/interview/FAILURES_AND_FIXES.md` records **real** defects found in this project. The candidate's answer must come from their own experience; this repo is study material, not a script |
-| 30-min video call | — |
-| Take-home: MCP server with one tool (2–3 h) | Phase 1 is shaped as a rehearsal. The official task's rules take precedence over anything here |
-| Live session: explain and modify the take-home | `docs/interview/` contains hands-on modification exercises (Phase 7) |
-| Identity and reference verification | Nothing in this repo may overstate the candidate's experience |
 
 ## 3. Observations that drive design decisions
 

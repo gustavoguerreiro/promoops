@@ -6,6 +6,7 @@
 - **Screenshots:** `make screenshots` captures six real dashboard screens from the local stack with Playwright, under a separate config so `make test-web` never writes into `docs/` (`docs/screenshots/`). CI lints the script.
 - **Demo:** `docs/demo/DEMO_SCRIPT.md` (5-minute, 15-minute, deep dive), `DEMO_SCENARIOS.md`, `EXPECTED_RESULTS.md` (from a real `make demo`).
 - **Interview:** technical walkthrough, architecture, security and MCP questions, trade-offs and hands-on exercises in `docs/interview/`.
+- **Application framing:** a "Why I built this" section in the README; hiring-process notes removed from `docs/research/job-description-analysis.md`.
 - **Review:** one independent reviewer, 15 findings (5 medium, 10 low), all fixed (`docs/reviews/phase-7b-review.md`). The main ones: over-claims on token scopes, audit coverage and what an injection can do; a hands-on exercise that could not show its result.
 
 ## 2026-12-13: Phase 7a (hardening: failure injection, performance, database, two reviewers)
