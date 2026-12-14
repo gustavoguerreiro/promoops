@@ -42,7 +42,7 @@ async def serve() -> None:
         retry=RetryPolicy(max_retries=settings.catalog_max_retries),
     )
     session_factory = create_session_factory(engine)
-    async with httpx.AsyncClient() as jwks_http:
+    async with httpx.AsyncClient(trust_env=False) as jwks_http:
         validator = JwtValidator(
             issuer=settings.oidc_issuer,
             audience=settings.catalog_mcp_resource,

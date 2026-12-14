@@ -12,10 +12,10 @@
 - Revocation is not checked per request. Tokens remain valid until expiry (5 min).
 - `tool_invocations` is an ordinary PostgreSQL table. It is not tamper-proof, and a superuser can alter it.
 - Read-tool auditing fails open: an audit write failure is logged and the read still succeeds (documented in `src/promoops/audit.py`).
-- No rate limiting yet (planned with Redis, Phase 5). Bounded inputs, the 4 MiB body limit and the statement timeout are the current controls.
+- **No time-window rate limiting.** Controls: bounded inputs, body limits (4 MiB on the MCP servers, 64 KiB on the API, checked before authentication), the statement timeout, and per-process caps on concurrent agent runs (4 per process, 2 per user). Those caps multiply with API replicas under the HPA, and a user can run sequential runs without limit, each costing money in `anthropic` mode. Planned fix: a Redis token bucket per user (review R7S-04).
 - Containers run read-only, non-root and with all capabilities dropped in Compose. No image scanning has been run yet.
-- **All services connect to PostgreSQL as the bootstrap superuser** (review L-2). A least-privilege app role and a separate migrator role are planned for Phase 4.
-- **Requests rejected before the tool body are not durably audited** (review M-1): transport 401/403 and SDK schema-validation failures. They appear only in the JSON access log, and without the caller's identity. Planned: an `audit_events` table in Phase 4.
+- **All services connect to PostgreSQL as the database owner** (review L-2, open since Phase 1). Since Phase 4 this gates money, not only audit rows: code execution inside any pod (even inventory-mcp) could drop the self-approval CHECK and write an `APPROVED` row whose payload and digest agree, and the requester's agent would then send it (review R7S-02). The fix is a migrator role for DDL and per-service roles with table grants (no UPDATE/DELETE on `tool_invocations`, approval decisions writable only by the API), optionally an HMAC over approval decisions with a key only the API holds. Not done in this project.
+- **Requests rejected before the tool body are not durably audited** (review M-1): transport 401/403 and SDK schema-validation failures. They appear only in the JSON access log, and without the caller's identity. Still open: an `audit_events` table would close it.
 - The SDK ignores unknown tool-argument names instead of rejecting them, and echoes the offending input in validation errors (review I-1).
 - `/docs` (Swagger UI) is unauthenticated and loads JavaScript from a CDN without SRI. This is acceptable only for local development (review I-4).
 - On the MCP server, token expiry is checked strictly by the SDK (no leeway); the API allows 30 s of leeway (review F-06).
@@ -38,7 +38,7 @@
 - Check constraints created by migrations 0001/0002 carry a doubled `ck_<table>_` prefix in the database (Alembic naming convention applied twice). This is harmless; 0003 onwards uses `op.f()`. A rename migration can clean it up.
 
 - `price_product` is a price breakdown, not a quote. Persisted, expiring fulfillment quotes come from the Phase 3 workflow; approval is Phase 4.
-- Catalog reads are not cached yet; Redis caching with freshness metadata is planned for Phase 5.
+- Catalog reads are not cached (the Redis cache covers ERP reads only).
 
 - Object storage: the read-only identity may call `ListMultipartUploads` on the asset bucket (would reveal in-progress upload keys); `ListBuckets` succeeds but returns no names (ADR-0008). Presigned links are bearer capabilities valid for up to 5 minutes once issued.
 - Integrity relies on the S3 ETag being the MD5 of a single-part upload. Multipart or KMS-encrypted uploads would need a stored checksum instead (e.g. S3 `ChecksumSHA256`).
@@ -65,8 +65,6 @@
 - **Delegated token lifetime:** delegated MCP tokens have a fresh 5-minute lifetime and can outlive the user's access token. Revoking access means ending the user's Keycloak session. Chained re-exchange by the holder of the `promoops-agent` secret is possible within the session (spec 4a §9).
 - **Demo users:** synthetic, sharing one generated password.
 - **Test-only client:** `promoops-e2e-login` enables the password grant. It lives in the same realm file; nothing yet strips it from a deployment realm (Phase 6).
-- **Rate limits:** API agent runs are capped per process (4) and per user (2). There is no time-window rate limit yet (Phase 5).
-- **Browser login:** the PKCE client exists, but no UI uses it until Phase 5.
 
 ## Drafts and approvals (Phase 4b)
 - **Approver scope:** every operations manager sees and can decide every approval; there is no per-customer approver scoping. Two synthetic managers exist.
@@ -77,7 +75,7 @@
 
 ## Execution (Phase 4c)
 - **Exactly-once is not claimed:** delivery is at-least-once, made idempotent by the ERP's client-reference key. The simulator implements that key; a real ERP must too.
-- **Reconciliation is run explicitly** (`make reconcile`). Phase 5 schedules it.
+- **Reconciliation** runs every minute (Phase 5 beat schedule) and on demand (`make reconcile`).
 - **Delegated orders tokens** carry `orders:execute` whenever the user's role allows it. Executing needs the UUID of the user's own approved order (review R4c-10).
 - **Lost precision on read-back:** the legacy ERP stores 4-decimal unit prices. Charges are sent as one unit, so lines read back from the ERP still sum to the approved total.
 
@@ -123,10 +121,16 @@
 - **No restore drills** for RDS or S3 have been run (assumptions in `docs/infrastructure/aws.md`).
 - **Two scoped scan exceptions** (`docs/security/scan-exceptions.md`): Keycloak's writable root filesystem (Kind only), and the EKS module's default node egress.
 
+## Hardening (Phase 7a)
+- **An injection can make the agent send an approved order early** (review R7S-05, accepted): `submit_approved_purchase_order` is on the model allowlist, so injected text read in a later run could make the agent send its own user's *approved* order before the user chose to. It cannot change the order, its amount or its recipient. A stricter design makes sending a human action in the dashboard.
+- **History tables have no retention:** tool invocations, job runs and integration checks grow without bound (R5-14). The 7a indexes keep the measured reads fast at months of volume, but storage keeps growing.
+- **The loose index scan for integrations** assumes few distinct integrations (five today). Its cost grows with their number, not with the history.
+
 ## Testing
 - Tests that need PostgreSQL are skipped with an explicit reason if Docker is unavailable.
 - JWKS fetching is replaced by an in-memory transport in the unit, contract and API suites. Real Keycloak JWKS is covered only by `make test-e2e`.
-- No load or performance tests yet (NFR-07 is a target, not a measured result).
+- **Performance figures:** single runs on one Windows laptop, with the load generator on the same machine (`docs/performance/RESULTS.md`). They show NFR-07 met there and the effect of the 7a changes. They are not a capacity statement for any other environment.
+- **Failure injection** (`make test-failure`) covers one dependency down at a time, stopped cleanly. It does not cover slow or flapping dependencies, network partitions, or several failures at once.
 
 ## Environment
 - Developed and verified on Windows 11 with Docker Desktop and Python 3.13 (uv-managed). It has not been verified on Linux or macOS hosts yet.

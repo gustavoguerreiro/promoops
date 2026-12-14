@@ -35,4 +35,4 @@ Query parameters: `sku`, `quantity`, `warehouse_codes` (repeatable, ≤ 10; same
 
 `GET /api/v1/products`, `GET /api/v1/orders`, `GET /api/v1/orders/{id}`, `GET /api/v1/shipments`, `POST /api/v1/quotes`, `POST /api/v1/order-drafts`, `POST /api/v1/approval-requests`, `POST /api/v1/approvals/{id}/approve|reject`, `GET /api/v1/alerts`, `GET /api/v1/audit-events`, `POST /api/v1/agent/sessions`, `POST /api/v1/agent/sessions/{id}/messages`, `GET /api/v1/integrations/health`.
 
-Rate limiting (Redis) and request-size limits at the API arrive with Redis in Phase 5. Until then, the MCP transport's 4 MiB body limit and uvicorn defaults apply. This gap is listed in KNOWN_LIMITATIONS.
+Request bodies over 64 KiB are refused with `413 PAYLOAD_TOO_LARGE` (problem+json) before routing and authentication (spec 7a, review R7S-03). There is no time-window rate limit; agent runs are capped per process and per user (KNOWN_LIMITATIONS).

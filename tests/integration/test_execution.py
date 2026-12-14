@@ -356,3 +356,28 @@ def test_in_band_codes_are_classified_conservatively() -> None:
         210: ("REJECTED", "ERP_REJECTED_210"), 220: ("REJECTED", "ERP_REJECTED_220"),
         230: ("CONFLICT", "ERP_REFERENCE_CONFLICT"), 999: ("UNCERTAIN", "ERP_UNKNOWN_ERROR_999"),
     }  # fmt: skip
+
+
+async def test_not_sent_can_be_retried_under_a_new_key_by_its_requester(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Review R7A-02: a caller that lost the original key (a later agent run) must not be stuck for good."""
+    approval_id = await approved(session_factory)
+    erp = FakeErp(ErpSubmitResult("NOT_SENT", error_code="ERP_UNAVAILABLE"))
+    ex = executor(session_factory, erp)
+    first = await ex.execute(RITA, approval_id, new_key())
+    assert first.status == "NOT_SENT"
+    # A key that already belongs to another of the requester's executions is still refused.
+    other_approval = await approved(session_factory)
+    taken = new_key()
+    assert (await ex.execute(RITA, other_approval, taken)).status == "SUBMITTED"
+    with pytest.raises(IdempotencyKeyReusedError):
+        await ex.execute(RITA, approval_id, taken)
+    retry_key = new_key()
+    retried = await ex.execute(RITA, approval_id, retry_key)
+    assert (retried.execution_id, retried.status, retried.attempts) == (first.execution_id, "SUBMITTED", 2)
+    # Once it reached the ERP, another key is refused again and the retry key replays.
+    with pytest.raises(ExecutionExistsError):
+        await ex.execute(RITA, approval_id, new_key())
+    assert (await ex.execute(RITA, approval_id, retry_key)).status == "SUBMITTED"
+    assert len(erp.sent) == 3  # first attempt, the other approval, the retry: nothing twice

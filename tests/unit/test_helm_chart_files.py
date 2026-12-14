@@ -46,4 +46,7 @@ def test_only_keycloak_has_a_writable_root_filesystem() -> None:
     for env in ("values-kind.yaml", "values-staging.yaml"):
         overrides = yaml.safe_load((ROOT / "infrastructure/helm/promoops" / env).read_text(encoding="utf-8"))
         for name, component in (overrides.get("components") or {}).items():
-            assert (component or {}).get("security", {}).get("readOnlyRootFilesystem") is not False, (env, name)
+            assert (component or {}).get("security", {}).get("readOnlyRootFilesystem") is not False, (
+                env,
+                name,
+            )

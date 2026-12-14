@@ -165,3 +165,26 @@ async def test_routing_errors_are_problem_json(api: httpx.AsyncClient) -> None:
     assert resp.status_code == 404
     assert resp.headers["content-type"].startswith("application/problem+json")
     assert resp.json()["correlation_id"] == resp.headers["x-correlation-id"]
+
+
+async def test_oversized_bodies_are_refused_before_authentication(api: httpx.AsyncClient) -> None:
+    """Review R7S-03: FastAPI parses a JSON body before it runs the auth dependency."""
+    from promoops.api.app import API_MAX_BODY_BYTES
+
+    big = b'{"question": "' + b"x" * API_MAX_BODY_BYTES + b'"}'
+    declared = await api.post("/api/v1/agent/runs", content=big, headers={"content-type": "application/json"})
+    assert declared.status_code == 413 and declared.json()["title"] == "PAYLOAD_TOO_LARGE"
+    assert declared.headers["content-type"] == "application/problem+json"
+    assert declared.headers.get("x-correlation-id")
+
+    async def chunks() -> AsyncIterator[bytes]:  # no Content-Length: counted as it arrives
+        for _ in range(API_MAX_BODY_BYTES // 4096 + 2):
+            yield b"x" * 4096
+
+    chunked = await api.post(
+        "/api/v1/agent/runs", content=chunks(), headers={"content-type": "application/json"}
+    )
+    assert chunked.status_code == 413
+    # A normal body still reaches authentication.
+    small = await api.post("/api/v1/agent/runs", json={"question": "hello"})
+    assert small.status_code in (401, 404)

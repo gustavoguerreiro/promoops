@@ -5,6 +5,7 @@ validation, the figures (quote workflow), the budgets, and the record of what ha
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -228,6 +229,15 @@ class AgentOrchestrator:
         except ProviderError as exc:
             run.status, run.error_code = "provider_error", exc.code
             run.answer = self._cut_short(run, f"the language model provider failed ({exc.code})")
+        except asyncio.CancelledError:
+            # The caller went away or the process is shutting down: record the run as ended before the
+            # cancellation propagates, so it does not stay "running" forever (review R7A-07).
+            run.status, run.error_code = "failed", "CANCELLED"
+            run.answer = self._cut_short(run, "the run was cancelled")
+            run.finished_at = self._clock()
+            with contextlib.suppress(Exception):
+                await asyncio.shield(self._recorder.finish(run))
+            raise
         except Exception:
             logger.exception("agent_run_failed", extra={"run_id": str(run.run_id)})
             run.status, run.error_code = "failed", "INTERNAL_ERROR"

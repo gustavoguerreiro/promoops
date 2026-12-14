@@ -45,7 +45,7 @@ async def serve() -> None:
         retry=RetryPolicy(max_retries=settings.erp_max_retries),
         erp_time_zone=settings.erp_time_zone,
     )
-    async with httpx.AsyncClient() as jwks_http:
+    async with httpx.AsyncClient(trust_env=False) as jwks_http:
         validator = JwtValidator(
             issuer=settings.oidc_issuer,
             audience=settings.orders_mcp_resource,

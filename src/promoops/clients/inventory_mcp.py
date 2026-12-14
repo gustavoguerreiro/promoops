@@ -50,7 +50,7 @@ class ClientCredentials:
 
 async def fetch_client_credentials_token(creds: ClientCredentials, *, http_timeout: float = 10.0) -> str:
     """OAuth 2.0 client_credentials grant. Used by machine identities (demo client, monitoring agent)."""
-    async with httpx.AsyncClient(timeout=http_timeout) as http:
+    async with httpx.AsyncClient(timeout=http_timeout, trust_env=False) as http:
         response = await http.post(
             creds.token_url,
             # An empty `scope` parameter is invalid at Keycloak (HTTP 400); omit it to get default scopes.
@@ -103,6 +103,7 @@ async def connect_inventory_mcp(
 ) -> AsyncIterator[InventoryMcpClient]:
     async with (
         httpx2.AsyncClient(
+            trust_env=False,
             headers={"Authorization": f"Bearer {access_token}"},
             timeout=httpx2.Timeout(timeout_seconds),
         ) as http,

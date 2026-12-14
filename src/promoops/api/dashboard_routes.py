@@ -71,6 +71,15 @@ JOB_SCOPES = {
 }
 
 
+OVERVIEW_JOBS = [
+    "monitor_inventory",
+    "monitor_orders",
+    "monitor_shipments",
+    "check_integrations",
+    "reconcile_executions",
+]
+
+
 class UpstreamTimeoutError(DomainError):
     code = "UPSTREAM_TIMEOUT"
     audit_outcome = "upstream_error"
@@ -189,10 +198,17 @@ def register_dashboard_routes(
     @app.get("/api/v1/overview", response_model=OverviewView, tags=["dashboard"])
     async def overview(p: Annotated[Principal, Depends(reader)]) -> OverviewView:
         kinds = visible_alert_kinds(p.scopes)
+        # Batched reads: one round trip per kind instead of one per job and per integration (spec 7a).
+        # They run one after another on purpose: gathering them would hold up to five pooled connections
+        # per request, and a few concurrent overviews could starve approvals of connections (review R7A-05).
         counts = await queries.alert_counts(kinds)
+        succeeded = await queries.latest_jobs(["monitor_orders", "monitor_inventory"], succeeded_only=True)
+        latest = await queries.latest_jobs(OVERVIEW_JOBS, succeeded_only=False)
+        checks = await queries.integrations(history=1)
+        pending = await queries.pending_approvals(clock()) if ORDERS_APPROVE in p.scopes else None
         orders_part = inventory_part = approvals_part = None
         if ORDERS_READ in p.scopes:
-            job = await queries.latest_job("monitor_orders")
+            job = succeeded.get("monitor_orders")
             orders_part = {
                 "open_orders": job.summary.get("open_orders") if job else None,
                 "delayed": counts.get("ORDER_DELAYED", 0),
@@ -200,30 +216,18 @@ def register_dashboard_routes(
                 "as_of": job.finished_at if job else None,
             }
         if INVENTORY_READ in p.scopes:
-            job = await queries.latest_job("monitor_inventory")
+            job = succeeded.get("monitor_inventory")
             inventory_part = {
                 "low_stock": counts.get("LOW_STOCK", 0),
                 "stale": counts.get("STALE_INVENTORY", 0),
                 "as_of": job.finished_at if job else None,
             }
-        if ORDERS_APPROVE in p.scopes:
-            approvals_part = {"pending": await queries.pending_approvals(clock())}
+        if pending is not None:
+            approvals_part = {"pending": pending}
         integrations = [
-            {"integration": i.integration, "status": i.status, "checked_at": i.checked_at}
-            for i in await queries.integrations(history=1)
+            {"integration": i.integration, "status": i.status, "checked_at": i.checked_at} for i in checks
         ]
-        latest_jobs = [
-            j
-            for name in (
-                "monitor_inventory",
-                "monitor_orders",
-                "monitor_shipments",
-                "check_integrations",
-                "reconcile_executions",
-            )
-            if (j := await queries.latest_job(name, succeeded_only=False))
-        ]
-        latest_jobs = [visible_job(j, p.scopes) for j in latest_jobs]
+        latest_jobs = [visible_job(latest[name], p.scopes) for name in OVERVIEW_JOBS if name in latest]
         return OverviewView(
             generated_at=clock(),
             orders=orders_part,

@@ -40,7 +40,7 @@ async def serve() -> None:
         max_retry_after_seconds=settings.carrier_max_retry_after_seconds,
     )
     session_factory = create_session_factory(engine)
-    async with httpx.AsyncClient() as jwks_http:
+    async with httpx.AsyncClient(trust_env=False) as jwks_http:
         validator = JwtValidator(
             issuer=settings.oidc_issuer,
             audience=settings.logistics_mcp_resource,

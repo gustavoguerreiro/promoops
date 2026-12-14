@@ -51,6 +51,8 @@ seed:
 ingress:
   enabled: true
   annotations:
+    # Explicit, not the controller default: the API itself refuses bodies over 64 KiB (review R7S-03).
+    nginx.ingress.kubernetes.io/proxy-body-size: "64k"
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
 
 components:

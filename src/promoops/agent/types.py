@@ -8,6 +8,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
+# Re-exported: defined outside the agent package so the quoting domain does not import it (review R7A-10).
+from promoops.tool_outcome import ToolOutcome as ToolOutcome
+
 # Why a model turn ended, normalised across providers.
 TurnStop = Literal["end_turn", "tool_use", "max_tokens", "refusal", "other"]
 
@@ -56,16 +59,3 @@ class ModelTurn:
     usage: tuple[UsageEntry, ...] = ()
     served_by: str = ""  # model that produced the turn (may differ from the requested one after a fallback)
     raw_stop_reason: str = ""
-
-
-@dataclass(frozen=True)
-class ToolOutcome:
-    """Result of executing one tool call (MCP or workflow)."""
-
-    ok: bool
-    data: Mapping[str, Any] | None = None  # structured output on success
-    error_code: str | None = None
-    message: str = ""
-    server: str = ""
-    tool: str = ""
-    duration_ms: int = 0

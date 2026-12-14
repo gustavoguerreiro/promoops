@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -35,7 +35,12 @@ async def list_levels_for_variant(
 
 
 async def list_all_levels(
-    session: AsyncSession, *, search: str | None, warehouse_code: str | None, limit: int
+    session: AsyncSession,
+    *,
+    search: str | None,
+    warehouse_code: str | None,
+    limit: int,
+    low_stock_only: bool = False,
 ) -> list[InventoryLevel]:
     """Active variants and warehouses only; `search` is a bound LIKE parameter with wildcards escaped."""
     stmt = (
@@ -59,4 +64,9 @@ async def list_all_levels(
         )
     if warehouse_code:
         stmt = stmt.where(Warehouse.code == warehouse_code)
+    if low_stock_only:
+        # The same rule as WarehouseStock.below_safety_stock, applied before LIMIT so no low-stock row is
+        # dropped past the first page of all levels (review R7A-06).
+        atp = func.greatest(0, InventoryLevel.quantity_on_hand - InventoryLevel.quantity_reserved)
+        stmt = stmt.where(atp < InventoryLevel.safety_stock)
     return list((await session.execute(stmt)).scalars().all())

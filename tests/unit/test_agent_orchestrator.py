@@ -336,3 +336,32 @@ def test_grounding_review_cases() -> None:
     trusted = trusted_figures([{"name": "Bottle 0.01 promo", "grand_total": "10.00",
                                 "assumptions": ["24 units per carton at 22.0 lb each."]}])  # fmt: skip
     assert ungrounded_figures("price $.01, total 10.00, 22.0 lb", trusted) == ["0.01"]
+
+
+async def test_a_cancelled_run_is_recorded_as_ended_and_the_cancellation_propagates() -> None:
+    """Review R7A-07: a CancelledError (a BaseException) used to skip `finish`, leaving the run "running"."""
+
+    class Hanging(ListProvider):
+        def open_session(self, *, system: str, tools: Any) -> Any:
+            class S:
+                async def send_user_text(self, text: str, *, max_output_tokens: int) -> ModelTurn:
+                    await asyncio.sleep(60)
+                    raise AssertionError("unreachable")
+
+            return S()
+
+    finished: list[Any] = []
+
+    class Recorder(_BrokenRecorder):
+        async def finish(self, run: Any) -> None:
+            finished.append((run.status, run.error_code, run.finished_at))
+
+    box = FakeToolbox()
+    orch = AgentOrchestrator(Hanging([]), box.factory(), MemoryQuoteStore(), recorder=Recorder("none"),
+                             clock=lambda: NOW)  # fmt: skip
+    task = asyncio.create_task(orch.run("q"))
+    await asyncio.sleep(0.05)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert finished == [("failed", "CANCELLED", NOW)]

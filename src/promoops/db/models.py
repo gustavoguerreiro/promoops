@@ -142,6 +142,10 @@ class ToolInvocation(Base):
             "outcome IN ('success', 'tool_error', 'upstream_error', 'forbidden', 'internal_error')",
             name="outcome_valid",
         ),
+        # Audit filters, newest first (migration 0009, measured in docs/performance/DATABASE.md).
+        Index("ix_tool_invocations_outcome_occurred_at", "outcome", "occurred_at"),
+        Index("ix_tool_invocations_tool_name_occurred_at", "tool_name", "occurred_at"),
+        Index("ix_tool_invocations_correlation_id", "correlation_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

@@ -38,7 +38,7 @@ async def serve() -> None:
         pool_size=settings.db_pool_size,
     )
     telemetry.instrument_engine(engine)
-    async with httpx.AsyncClient() as jwks_http:
+    async with httpx.AsyncClient(trust_env=False) as jwks_http:
         validator = JwtValidator(
             issuer=settings.oidc_issuer,
             audience=settings.api_audience,

@@ -1,20 +1,18 @@
 # Project Status
 
-Last updated: 2026-12-13.
+Last updated: 2026-12-13 (Phase 7a).
 
 ## Current phase
-**Phase 6 complete.**
-- **6a, observability and containers:** Locally verified, Independently reviewed (`docs/reviews/phase-6a-review.md`), committed.
-- **6b, Kubernetes and GitOps:** Locally verified on Kind, Independently reviewed (`docs/reviews/phase-6b-review.md`), committed.
-- **6c, CI/CD, Terraform and scanning:** workflows validated (actionlint), Terraform validated (never planned or applied), all scans clean or with scoped exceptions; Independently reviewed (`docs/reviews/phase-6c-review.md`); committed. No workflow has run on GitHub yet (not pushed).
-- **Next: Phase 7** (hardening, performance, demo and interview preparation); Gustavo asked to continue straight on.
+**Phase 7a (hardening) complete; Phase 7b (portfolio: README, demo and interview material) next.**
+- **7a:** failure injection, load test, database optimization, two independent whole-repository reviews (`docs/reviews/phase-7a-review.md`). Locally verified, Independently reviewed. A clean install from a fresh clone is the last 7a step (results below once recorded).
+- **Phase 6** (6a observability, 6b Kubernetes and GitOps, 6c CI/CD, Terraform and scanning): complete, reviewed and committed. No workflow has run on GitHub yet (not pushed); Terraform is validated only.
 - Phases 1–5 are complete and committed; each slice was independently reviewed.
 - Human review is pending for everything.
 
 ## Completed capabilities
-- **MCP servers (14 tools in total):**
+- **MCP servers (18 tools in total):**
   - **inventory-mcp** (1 tool);
-  - **orders-mcp** (3 tools, legacy SOAP ERP);
+  - **orders-mcp** (7 tools over the legacy SOAP ERP: 3 reads, draft, submit for approval, submit approved, execution status);
   - **logistics-mcp** (4 tools, carrier REST + business calendar);
   - **catalog-mcp** (6 tools: GraphQL catalog, Decimal pricing, product assets with verified short-lived links).
   - All four share the same plumbing: OAuth resource server, exclusive audience, per-tool scopes, audited tool runner.
@@ -27,20 +25,26 @@ Last updated: 2026-12-13.
   - **Record:** every run and step is stored (`agent_runs`, `agent_steps`) and linked to the servers' audit rows by correlation ID.
   - **CLI:** `make agent`.
 - **Integrations:** SQL, SOAP, REST, GraphQL and S3. Each adapter has strict response validation, size caps, scoped retries and stable error codes.
-- **Data:** migrations 0001–0005; deterministic seeds for the app DB, the ERP and object storage.
+- **Data:** migrations 0001–0009; deterministic seeds for the app DB, the ERP and object storage.
 - **Background jobs and dashboard (Phase 5):**
   - Celery worker + beat on Redis: five locked, deadline-bounded jobs; alerts upserted by dedupe key and resolved only by complete scans; integration checks; scheduled reconciliation.
   - Redis read-through cache for ERP reads (honest `retrieved_at`, single-flight, fallback).
   - Dashboard API (human tokens, one scope per page, `audit:read`) and the React dashboard in `web/` (8 pages, PKCE login, role-based navigation enforced by the API).
 - **Observability (Phase 6a):** Prometheus metrics with closed labels in every service, opt-in OpenTelemetry traces through a redacting exporter (one trace per agent run across the API and the MCP servers), Grafana dashboard, seven runbooks; dashboard container with a strict CSP.
 - **Kubernetes (Phase 6b):** one Helm chart; local Kind cluster with a registry and images by digest; default-deny NetworkPolicies (tested, including from other namespaces), PSA `restricted`; Argo CD reconciling from a local Git mirror, with a change and rollback demonstrated; 14 smoke tests.
+- **Hardening (Phase 7a):** `make test-failure` (ERP, carrier, Redis, Keycloak and Postgres outages, with recovery); `make perf` (NFR-07 met); indexes and batched queries justified by measured plans (`docs/performance/`); API body limit; release workflow closed to forks; base images by digest.
 - **Stack:** 16 services by default plus 3 in the `observability` profile, hardened. Keycloak realm with four resource scopes and three clients. Demo steps 1–25.
 
-## Latest verified results (2026-12-11, Windows 11, Docker Desktop, Python 3.13.0)
+## Latest verified results (2026-12-13, Windows 11, Docker Desktop, Python 3.13.0)
 | Check | Result |
 |---|---|
+| Phase 7a: `make lint` / `make typecheck` | clean / clean (116 files) |
+| Phase 7a: `make test` | **728 passed** (E2E, failure, k8s and live deselected) |
+| Phase 7a: `make test-e2e` / `make test-web` | 56 passed, 15 skipped (observability profile not running) / 10 passed |
+| Phase 7a: `make test-failure` | **5 passed** in each of the last three consecutive runs (one earlier run failed with its output not kept; see the 7a review) |
+| Phase 7a: `make perf` | NFR-07 met: `check_stock_availability` p95 77–110 ms over three runs, 0 errors (`docs/performance/RESULTS.md`) |
 | `make lint` / `make typecheck` | clean / clean (113 files); frontend `tsc -b` and `oxlint` clean; `npm run build` OK |
-| `make test` | **713 passed** (E2E, k8s and live deselected) |
+| `make test` (end of Phase 6) | 713 passed |
 | `make k8s-validate` | 144 chart + 3 Argo CD resources valid (kubeconform, strict) |
 | `make k8s-smoke` | **14 passed** on Kind, release managed by Argo CD (agent run, NetworkPolicies, PSA, HPA) |
 | `make ci-lint` / `make tf-validate` | 3 workflows, 0 errors / Terraform valid (init -backend=false) |
@@ -54,26 +58,25 @@ Last updated: 2026-12-13.
 | `pytest -m live_llm` | **not run**: paid; Gustavo declined for now (2026-12-11) |
 
 ## In progress
-- Phase 7: hardening, performance, demo and interview preparation.
+- Phase 7a: clean installation from a fresh clone (FR-7a-5).
+- Phase 7b: README rewrite, demo script and scenarios (drafted in `docs/demo/`), interview material.
 
-## Remaining tasks (next phases)
-- Still open from earlier phases: `audit_events` for transport-level rejections, least-privilege DB roles.
-- From the Phase 5 review: customer scoping of order reads (R5-03), a read-only ERP account for the API and worker (R5-04), history retention (R5-14).
-- Phase 6b–6c and Phase 7: see the master prompt's roadmap (`specs/PRD.md` §6, README).
+## Remaining tasks
+- Open from reviews (documented, not fixed): least-privilege database roles (L-2, now raised by R7S-02 because approvals gate money); durable audit of transport-level rejections (M-1); customer scoping of order reads (R5-03); a read-only ERP account (R5-04); history retention (R5-14); a time-window rate limit (R7S-04).
 
 ## Blockers
 - None for Phase 2.
 - Resolved 2026-12-12: Phase 6 tooling installed with winget at Gustavo's request: kind v0.33.0, Helm v4.3.3, Terraform v1.17.3 (`kubectl` 1.36 was already present). New shells pick them up from PATH.
 
-## Unresolved defects and risks (from `docs/reviews/phase-1-review.md`)
-- **M-1:** requests rejected at the transport or schema layer are not durably audited (Phase 4).
-- **L-2:** services connect as the Postgres superuser (Phase 4).
-- **I-4:** unauthenticated Swagger UI loads JS from a CDN (Phase 6).
+## Unresolved defects and risks
+- **L-2 / R7S-02:** every service uses the database owner's credentials; a compromised pod could forge an approval (KNOWN_LIMITATIONS).
+- **M-1:** requests rejected at the transport or schema layer are not durably audited.
+- **I-4:** unauthenticated Swagger UI loads JS from a CDN (local only; not exposed by the staging ingress).
 
 ## Decisions awaiting human review
 ADR-0001 (single distribution), ADR-0004 (scope-bound audience instead of RFC 8707), stale-data allocation policy (avoid vs. only flag warehouses with stale data), audit fail-open for reads, repository license.
 
 ## Next recommended action
-1. Phase 7: spec, then hardening and portfolio preparation.
-2. Gustavo: decide whether to push to GitHub (the workflows then run for real) — nothing is pushed without approval.
-2. Gustavo: `make obs-up` and open Grafana (http://localhost:3000) and Jaeger (http://localhost:16686); approve (or not) one paid `live_llm` run; review the security-sensitive files.
+1. Finish 7a with the fresh-clone install, then Phase 7b.
+2. Gustavo: decide on the README's AI-assistance disclosure (asked before 7b writes it).
+3. Gustavo: decide whether to push to GitHub (the workflows then run for real); approve (or not) one paid `live_llm` run.

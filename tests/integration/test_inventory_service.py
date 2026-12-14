@@ -145,3 +145,15 @@ async def test_statement_timeout_applies(engine: AsyncEngine) -> None:
     async with engine.connect() as conn:
         with pytest.raises(DBAPIError, match="statement timeout"):
             await conn.execute(text("SELECT pg_sleep(3)"))
+
+
+async def test_low_stock_filter_applies_before_the_row_limit(service: InventoryService) -> None:
+    """Review R7A-06: filtering after LIMIT dropped low-stock rows that sorted past the first page."""
+    everything = await service.list_levels(limit=1000)
+    low = [(lvl.sku, lvl.warehouse_code) for lvl in everything.levels if lvl.below_safety_stock]
+    assert len(low) >= 2, "the seed has several low-stock levels"
+    first_page = await service.list_levels(low_stock_only=True, limit=len(low) - 1)
+    assert [(lvl.sku, lvl.warehouse_code) for lvl in first_page.levels] == low[:-1]
+    assert first_page.truncated
+    full = await service.list_levels(low_stock_only=True, limit=len(low))
+    assert [(lvl.sku, lvl.warehouse_code) for lvl in full.levels] == low and not full.truncated

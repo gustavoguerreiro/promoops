@@ -157,8 +157,13 @@ class InventoryService:
         Search is a bound parameter matched against SKU and product name, never interpolated."""
         now = self._clock()
         async with self._session_factory() as session:
-            rows = await repository.list_all_levels(session, search=search, warehouse_code=warehouse_code,
-                                                    limit=limit + 1)  # fmt: skip
+            rows = await repository.list_all_levels(
+                session,
+                search=search,
+                warehouse_code=warehouse_code,
+                limit=limit + 1,
+                low_stock_only=low_stock_only,
+            )
         views: list[InventoryLevelView] = []
         for lvl in rows:
             stock = WarehouseStock(

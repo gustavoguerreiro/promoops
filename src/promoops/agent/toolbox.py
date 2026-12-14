@@ -102,7 +102,7 @@ class ClientCredentialsTokenSource:
         cached = self._cache.get(scope)
         if cached and cached[1] > time.monotonic() + self.min_validity_seconds:
             return cached[0]
-        async with httpx.AsyncClient(timeout=self.http_timeout) as http:
+        async with httpx.AsyncClient(timeout=self.http_timeout, trust_env=False) as http:
             response = await http.post(
                 self.token_url,
                 data={"grant_type": "client_credentials", "scope": scope},
@@ -153,7 +153,9 @@ class ExchangeTokenSource:
     transport: httpx.AsyncBaseTransport | None = field(default=None, repr=False)  # tests only
 
     async def token_for(self, scope: str, optional: tuple[str, ...] = ()) -> str:
-        async with httpx.AsyncClient(timeout=self.http_timeout, transport=self.transport) as http:
+        async with httpx.AsyncClient(
+            timeout=self.http_timeout, transport=self.transport, trust_env=False
+        ) as http:
             response = await http.post(
                 self.token_url,
                 data={
@@ -221,6 +223,7 @@ class McpToolbox:
                     token = await tokens.token_for(spec.scope, spec.optional_scopes)
                     http = await inner.enter_async_context(
                         httpx2.AsyncClient(
+                            trust_env=False,
                             headers={"Authorization": f"Bearer {token}", "x-correlation-id": correlation_id},
                             timeout=httpx2.Timeout(timeout_seconds),
                         )

@@ -26,7 +26,7 @@ from promoops.api.dashboard_routes import register_dashboard_routes
 from promoops.cache import ReadThroughCache
 from promoops.config import Settings
 from promoops.dashboard.queries import DashboardQueries
-from promoops.http_middleware import CorrelationIdMiddleware
+from promoops.http_middleware import BodyLimitMiddleware, CorrelationIdMiddleware
 from promoops.inventory.schemas import StockAvailabilityQuery, StockAvailabilityResult
 from promoops.inventory.service import (
     InventoryError,
@@ -41,6 +41,9 @@ from promoops.security.jwt import JwtValidator, Principal, TokenValidationError
 from promoops.security.scopes import INVENTORY_READ, InsufficientScopeError, require_scopes
 
 logger = logging.getLogger(__name__)
+# The largest legitimate body is an agent question (2,000 characters) or a draft request; 64 KiB leaves
+# ample headroom while keeping an unauthenticated client from making the API parse megabytes (R7S-03).
+API_MAX_BODY_BYTES = 64 * 1024
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -210,6 +213,8 @@ def create_api_app(
             max_age=600,
         )
 
+    # Outermost after the correlation ID: oversized bodies are refused before routing and authentication.
+    app.add_middleware(BodyLimitMiddleware, max_bytes=API_MAX_BODY_BYTES)
     app.add_middleware(CorrelationIdMiddleware)
     telemetry.instrument_app(app)
     return app

@@ -81,3 +81,59 @@ class CorrelationIdMiddleware:
                 },
             )
             correlation_id_var.reset(token)
+
+
+class BodyLimitMiddleware:
+    """Caps request bodies before routing, so an unauthenticated client cannot make the API buffer and parse
+    an arbitrarily large JSON body: FastAPI reads the body before it resolves the auth dependency (review
+    R7S-03). Chunked bodies without Content-Length are counted as they arrive, then replayed. Raising from
+    inside `receive` would not work: FastAPI turns any body-reading exception into a generic 400."""
+
+    def __init__(self, app: ASGIApp, max_bytes: int) -> None:
+        self.app, self.max_bytes = app, max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        declared = Headers(scope=scope).get("content-length")
+        if declared is not None and (not declared.isdigit() or int(declared) > self.max_bytes):
+            await self._refuse(send)
+            return
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            if len(body) > self.max_bytes:
+                await self._refuse(send)
+                return
+            if not message.get("more_body", False):
+                break
+        replayed = False
+
+        async def replay() -> Message:
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": bytes(body), "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+    async def _refuse(self, send: Send) -> None:
+        payload = json.dumps(
+            {
+                "type": "urn:promoops:error:payload_too_large",
+                "title": "PAYLOAD_TOO_LARGE",
+                "status": 413,
+                "detail": f"Request body larger than {self.max_bytes} bytes.",
+            }
+        ).encode()
+        headers = [
+            (b"content-type", b"application/problem+json"),
+            (b"content-length", str(len(payload)).encode()),
+        ]
+        await send({"type": "http.response.start", "status": 413, "headers": headers})
+        await send({"type": "http.response.body", "body": payload})

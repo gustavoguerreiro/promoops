@@ -49,7 +49,7 @@ flowchart LR
   - single-warehouse preference, then split shipment;
   - explicit `REQUIRES_SPLIT_SHIPMENT` and `REQUIRES_SAFETY_STOCK` outcomes that need a human decision.
 - **REST API** (FastAPI) reusing the same service, with RFC 9457 problem responses and correlation IDs.
-- **Durable audit** of every tool call: subject, client, outcome, error code, latency and sanitized arguments.
+- **Durable audit** of every tool call that reaches the tool body: subject, client, outcome, error code, latency and sanitized arguments. Requests refused earlier (no token, missing scope, schema violations) appear only in the access log ([known limitation](docs/engineering-log/KNOWN_LIMITATIONS.md)).
 - **Untrusted data handling:** a seeded product description contains a prompt-injection payload. It is returned strictly as data, and no tool exists that could act on it.
 
 ## Quick start

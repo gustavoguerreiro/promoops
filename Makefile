@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help bootstrap up seed demo agent reconcile jobs web web-dev obs-up obs-down k8s-validate k8s-up k8s-deploy k8s-smoke k8s-gitops k8s-gitops-demo k8s-down ci-lint tf-validate scan scan-secrets scan-deps scan-config scan-images test-web test test-e2e lint format typecheck check down clean
+.PHONY: help bootstrap up seed demo agent reconcile jobs web web-dev obs-up obs-down k8s-validate k8s-up k8s-deploy k8s-smoke k8s-gitops k8s-gitops-demo k8s-down test-failure perf ci-lint tf-validate scan scan-secrets scan-deps scan-config scan-images test-web test test-e2e lint format typecheck check down clean
 
 help:
 	@echo "bootstrap  install locked deps, create .env with generated local secrets"
@@ -72,6 +72,14 @@ test-web:
 
 test:
 	uv run pytest --cov --cov-report=term-missing:skip-covered
+
+# Stops and restarts real containers to check degraded behaviour and recovery (spec 7a). Disruptive.
+test-failure:
+	PROMOOPS_REQUIRE_STACK=1 uv run --env-file .env pytest -m failure tests/failure -v
+
+# Closed-loop load test against the running stack (spec 7a); results go to docs/performance/RESULTS.md.
+perf:
+	uv run --env-file .env python scripts/perf/load.py --clients 8 --seconds 20
 
 test-e2e:
 	uv run --env-file .env pytest -m e2e tests/e2e

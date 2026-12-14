@@ -94,3 +94,30 @@ async def test_unknown_run_id_cannot_own_a_step(session_factory: async_sessionma
     with pytest.raises(IntegrityError):
         await SqlRunRecorder(session_factory).step(uuid.uuid4(), StepRecord(seq=1, kind="model_turn", name="m",
                                                                             outcome="end_turn"))  # fmt: skip
+
+
+async def test_a_new_run_closes_runs_abandoned_by_a_dead_process(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Review R7A-07: a run whose process died stays "running" until a later run closes it."""
+    from datetime import timedelta
+
+    from promoops.agent.runs import ABANDON_RUNS_AFTER
+
+    dead = await orchestrator(ScriptedProvider(), session_factory).run(PRIMARY, requested_by="test:alice")
+    recent = await orchestrator(ScriptedProvider(), session_factory).run(PRIMARY, requested_by="test:alice")
+    async with session_factory.begin() as session:
+        await session.execute(update(AgentRun).where(AgentRun.id == dead.run_id).values(
+            status="running", finished_at=None, started_at=NOW - ABANDON_RUNS_AFTER - timedelta(minutes=1)))  # fmt: skip
+        await session.execute(update(AgentRun).where(AgentRun.id == recent.run_id).values(
+            status="running", finished_at=None, started_at=NOW - timedelta(minutes=5)))  # fmt: skip
+    await orchestrator(ScriptedProvider(), session_factory).run(PRIMARY, requested_by="test:bob")
+    async with session_factory() as session:
+        closed = await session.get(AgentRun, dead.run_id)
+        live = await session.get(AgentRun, recent.run_id)
+    assert closed is not None and (closed.status, closed.error_code, closed.finished_at) == (
+        "failed",
+        "ABANDONED",
+        NOW,
+    )
+    assert live is not None and live.status == "running"  # still within any run's time limit

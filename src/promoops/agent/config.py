@@ -65,7 +65,8 @@ class AgentSettings(BaseSettings):
     max_output_tokens_per_turn: int = Field(default=16_000, ge=256, le=MAX_NON_STREAMING_OUTPUT_TOKENS)
     max_total_tokens: int = 400_000
     max_cost_usd: Decimal = Decimal("1.00")
-    timeout_seconds: float = 180.0
+    # Bounded well below ABANDON_RUNS_AFTER (agent/runs.py), which treats older "running" rows as dead.
+    timeout_seconds: float = Field(default=180.0, gt=0, le=1800)
 
     @field_validator("llm_model")
     @classmethod

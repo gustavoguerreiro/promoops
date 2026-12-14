@@ -1,5 +1,27 @@
 # Engineering Changelog
 
+## 2026-12-13: Phase 7a (hardening: failure injection, performance, database, two reviewers)
+- **Spec:** `specs/features/7a-hardening.md`.
+- **Implemented:**
+  - `make test-failure`: stops and restarts real containers (ERP, carrier, Redis, Keycloak, Postgres) and asserts degraded behaviour and recovery.
+  - `make perf`: closed-loop load test of four scenarios. NFR-07 (`check_stock_availability` p95 < 200 ms) measured and met on this laptop (`docs/performance/RESULTS.md`).
+  - Database work on a scratch database with months of synthetic volume:
+    - three audit indexes justified by `EXPLAIN (ANALYZE)` (migration 0009);
+    - the overview's per-job and per-integration queries batched into one `LATERAL` query and one loose index scan.
+    - Overview p95 went from 277 to 124 ms (`docs/performance/DATABASE.md`, D-32).
+- **Review:** two independent reviewers (security; architecture and correctness), 17 findings (`docs/reviews/phase-7a-review.md`). Fixed:
+  - the release workflow could be driven by a fork's pull request (high);
+  - an API body limit applied before authentication;
+  - base images pinned by digest;
+  - service HTTP clients ignore proxy variables;
+  - a stuck `NOT_SENT` execution can be retried under a new key;
+  - cancelled and abandoned agent runs are closed;
+  - "low stock only" is filtered before the row limit;
+  - value-level tests for the new queries;
+  - stronger failure assertions;
+  - stale documentation.
+- **Documented, not fixed:** database owner credentials in every service (L-2, raised by R7S-02); no time-window rate limit; an injection can make the agent send an already approved order early (accepted).
+
 ## 2026-12-13: Phase 6c (CI/CD, Terraform for AWS, scanning); Phase 6 complete
 - **Spec:** `specs/features/6c-ci-terraform.md`; AWS design `docs/infrastructure/aws.md`.
 - **Implemented:**

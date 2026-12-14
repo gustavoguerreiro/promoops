@@ -3,7 +3,7 @@
 import json
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import update
@@ -18,6 +18,11 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+# Far beyond any run's time limit: a run still "running" after this lost its process (a pod killed during a
+# rollout or scale-down), so it can never finish by itself (review R7A-07).
+ABANDON_RUNS_AFTER = timedelta(hours=1)
+
+
 class SqlRunRecorder:
     def __init__(
         self, session_factory: async_sessionmaker[AsyncSession], *, clock: Callable[[], datetime] = _utcnow
@@ -27,6 +32,14 @@ class SqlRunRecorder:
 
     async def start(self, run: AgentRunResult, *, requested_by: str) -> None:
         async with self._sessions.begin() as session:
+            # Each new run closes runs abandoned by a dead process, so status and usage counts do not drift.
+            await session.execute(
+                update(AgentRun)
+                .where(
+                    AgentRun.status == "running", AgentRun.started_at < run.started_at - ABANDON_RUNS_AFTER
+                )
+                .values(status="failed", error_code="ABANDONED", finished_at=run.started_at)
+            )
             session.add(
                 AgentRun(
                     id=run.run_id,

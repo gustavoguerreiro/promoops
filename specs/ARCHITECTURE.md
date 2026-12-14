@@ -1,6 +1,6 @@
 # Architecture Specification
 
-Status: **Specified**. Phase 1 components are implemented; everything else is planned. Last updated: 2026-12-10.
+Status: **Implemented** through Phase 6 (each phase's status and evidence: `docs/PROJECT_STATUS.md`). Last updated: 2026-12-13 (review R7A-09).
 
 ## 1. Principles
 
@@ -20,7 +20,7 @@ flowchart LR
     PO -->|SOAP 1.1| ERP[(Legacy ERP<br/>simulator)]
     PO -->|REST| CAR[Carrier API<br/>simulator]
     PO -->|GraphQL| CAT[Catalog service<br/>simulator]
-    PO -->|S3 API| S3[(MinIO / S3)]
+    PO -->|S3 API| S3[(SeaweedFS / S3)]
     PO -->|HTTPS, optional| LLM[Anthropic API]
 ```
 
@@ -50,7 +50,7 @@ flowchart TB
       ERP[legacy-erp SOAP]
       CAR[carrier REST]
       GQL[catalog GraphQL]
-      S3[(MinIO)]
+      S3[(SeaweedFS, S3 API)]
     end
     KC[Keycloak]
     FE --> API
@@ -159,7 +159,7 @@ sequenceDiagram
     AG-->>U: verdict + figures + freshness + assumptions + offer to draft PO
 ```
 
-## 8. Purchase order approval (Phase 4, planned)
+## 8. Purchase order approval (Phase 4, implemented)
 
 ```mermaid
 sequenceDiagram
@@ -181,17 +181,16 @@ sequenceDiagram
     end
 ```
 
-## 9. Kubernetes deployment (Phase 6, planned)
+## 9. Kubernetes deployment (Phase 6, implemented)
 
 ```mermaid
 flowchart TB
     subgraph kind cluster
-      ING[Ingress] --> APIS[api Deployment + HPA]
-      APIS --> INVS[inventory-mcp Deployment]
-      APIS --> AGS[agent Deployment]
-      AGS --> INVS & ORDS[orders-mcp] & LOGS[logistics-mcp] & CATS[catalog-mcp]
-      MIG[migrate Job, pre-sync hook]
-      NP[NetworkPolicies: default deny, allow listed flows]
+      ING[NodePort on Kind / Ingress on staging] --> APIS[api Deployment + HPA, runs the agent]
+      APIS --> INVS[inventory-mcp] & ORDS[orders-mcp] & LOGS[logistics-mcp] & CATS[catalog-mcp]
+      WRK[worker + beat] --> ORDS
+      MIG[migrate Job: plain Job on Kind, PreSync hook on staging]
+      NP[NetworkPolicies: default deny, allow-listed flows; PSA restricted]
     end
     ARGO[Argo CD] -->|sync Helm chart + env values| kind
     INVS --> PG[(PostgreSQL)]

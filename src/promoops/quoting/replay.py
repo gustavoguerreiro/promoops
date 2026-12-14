@@ -11,12 +11,12 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
-from promoops.agent.types import ToolOutcome
 from promoops.errors import DomainError
 from promoops.logistics.calendar import BusinessCalendar
 from promoops.quoting.domain import evidence_digest
 from promoops.quoting.schemas import FulfillmentQuoteRequest, FulfillmentQuoteResult
 from promoops.quoting.service import FulfillmentQuoteWorkflow
+from promoops.tool_outcome import ToolOutcome
 
 # Fields that are expected to differ between the original and the replay.
 _VOLATILE = frozenset({"quote_id"})

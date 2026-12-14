@@ -20,8 +20,13 @@ concurrency:
 
 jobs:
   images:
+    # Only a push to main of this repository. `branches: [main]` alone matches a fork's branch named main,
+    # because CI also runs on pull requests: that would build and promote a fork's code (review R7S-01).
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
       !startsWith(github.event.workflow_run.head_commit.message, 'Pin staging images to')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -90,16 +95,27 @@ jobs:
 
   promote:
     needs: images
+    # Repeated from `images` on purpose: this job holds a write token (review R7S-01).
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write # the promotion branch
       pull-requests: write # the promotion pull request
     steps:
+      # Trusted code only: main of this repository, and the released commit must be on it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: main
+          fetch-depth: 0
+      - name: the released commit is on main
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: git merge-base --is-ancestor "$SHA" HEAD
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with: { version: "0.13.5" }
       - name: pin the new digests in the staging values

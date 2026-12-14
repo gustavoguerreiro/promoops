@@ -13,7 +13,6 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ValidationError
 
-from promoops.agent.types import ToolOutcome
 from promoops.catalog.schemas import PriceBreakdownResult, ProductDetailsResult
 from promoops.errors import DomainError
 from promoops.inventory.schemas import StockAvailabilityResult
@@ -37,6 +36,7 @@ from promoops.quoting.domain import (
     shipment_plan,
 )
 from promoops.quoting.schemas import FulfillmentQuoteRequest, FulfillmentQuoteResult, ShipmentPlan, SourceRef
+from promoops.tool_outcome import ToolOutcome
 
 
 class ToolInvoker(Protocol):

@@ -105,7 +105,7 @@ async def job_dependencies(settings: Settings) -> AsyncIterator[Jobs]:
     probe_asset = asset_registry.ASSETS[0].object_key
 
     async def identity() -> None:
-        async with httpx.AsyncClient(timeout=PROBE_TIMEOUT_SECONDS) as http:
+        async with httpx.AsyncClient(timeout=PROBE_TIMEOUT_SECONDS, trust_env=False) as http:
             (await http.get(settings.oidc_jwks_url)).raise_for_status()
 
     async def object_storage() -> None:

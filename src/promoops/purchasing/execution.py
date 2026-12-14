@@ -105,7 +105,7 @@ _MESSAGES: dict[str, str] = {
         "The ERP did not confirm in time, so the order MAY exist. It will NOT be re-sent; reconciliation "
         "will look it up by its client reference. Do not submit it again."
     ),
-    "NOT_SENT": "The order was not sent. Calling again with the same idempotency key retries safely.",
+    "NOT_SENT": "The order was not sent. Calling again retries safely, with the same or a new key.",
     "NEEDS_ATTENTION": "The ERP holds an order for this reference that differs from the approved one. "
     "A person must resolve it.",
 }
@@ -249,6 +249,13 @@ class ExecutionService:
         if expiry is None or datetime.fromisoformat(expiry) <= now:
             raise QuoteExpiredError("The quote behind this approval has expired; prepare a new one.")
 
+    @staticmethod
+    async def _key_taken(session: AsyncSession, owner: str, key: str) -> bool:
+        stmt = select(PoExecution.id).where(
+            PoExecution.requester == owner, PoExecution.idempotency_key == key
+        )
+        return (await session.execute(stmt)).first() is not None
+
     async def _claim(
         self, owner: str, approval_id: uuid.UUID, key: str
     ) -> tuple[PoExecution, bool, dict[str, Any]]:
@@ -265,12 +272,19 @@ class ExecutionService:
                 )
             ).scalar_one_or_none()
             if existing is not None:
-                if existing.idempotency_key != key:
-                    raise ExecutionExistsError(
-                        f"This approval was already executed ({existing.status}) with another key."
-                    )
                 if existing.status != "NOT_SENT":
+                    if existing.idempotency_key != key:
+                        raise ExecutionExistsError(
+                            f"This approval was already executed ({existing.status}) with another key."
+                        )
                     return existing, False, {}  # idempotent replay: report, never resend
+                if existing.idempotency_key != key:
+                    # NOT_SENT proves nothing reached the ERP, and the ERP dedupes on the client reference,
+                    # so the same requester may retry under a new key: a caller that lost the original key
+                    # (a later agent run) is not stuck for good (review R7A-02).
+                    if await self._key_taken(session, owner, key):
+                        raise IdempotencyKeyReusedError("This idempotency key belongs to another execution.")
+                    existing.idempotency_key = key
                 await self._preconditions(session, approval, now)
                 payload = dict(approval.payload)
                 erp_order(payload)  # contract bounds before re-claiming
@@ -280,14 +294,7 @@ class ExecutionService:
                     now,
                 )
                 return existing, True, payload
-            reused = (
-                await session.execute(
-                    select(PoExecution.id).where(
-                        PoExecution.requester == owner, PoExecution.idempotency_key == key
-                    )
-                )
-            ).first()
-            if reused is not None:
+            if await self._key_taken(session, owner, key):
                 raise IdempotencyKeyReusedError("This idempotency key belongs to another execution.")
             await self._preconditions(session, approval, now)
             payload = dict(approval.payload)
