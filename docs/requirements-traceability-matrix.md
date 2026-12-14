@@ -1,6 +1,6 @@
 # Requirements Traceability Matrix
 
-Source requirements: [`research/job-description-analysis.md`](research/job-description-analysis.md). Last updated: 2026-12-13 (Phase 7a).
+Source requirements: [`research/job-description-analysis.md`](research/job-description-analysis.md). Last updated: 2026-12-14 (Phase 7b).
 
 Status vocabulary (CLAUDE.md): Planned · Specified · In progress · Implemented–not verified · Locally verified · Independently reviewed · Human-reviewed (only when confirmed by Gustavo) · Blocked · Deferred.
 
@@ -31,6 +31,6 @@ Status vocabulary (CLAUDE.md): Planned · Specified · In progress · Implemente
 | D-09 Chat bot / CRM / voice | Desired | Agent CLI (Phase 3) and the dashboard's assistant page with structured answers, quote previews and draft creation (Phase 5); CRM and voice not planned | spec 3, spec 5 | Chat: Locally verified. CRM/voice: not in scope |
 | D-10 Uses AI coding agents daily | Desired | Delegation to coding and reviewer agents, with findings verified before acceptance | `docs/reviews/phase-1-review.md` | Evidence recorded |
 | D-11 Distribution / manufacturing / warehouse domain | Desired | ATP, safety stock, split shipment, staleness rules; order lifecycle and delay rule; freight quotes and business-day delivery promises | `src/promoops/inventory/domain.py`, `docs/research/business-domain.md` | Locally verified |
-| P-02 Working demo, not slides | Engineering practice | `make bootstrap && make up && make seed && make demo` | Demo transcript in `docs/engineering-log/CHANGELOG.md` | Locally verified |
+| P-02 Working demo, not slides | Engineering practice | `make bootstrap && make up && make seed && make demo`; 5-minute, 15-minute and deep-dive scripts with expected results; README with real screenshots (`make screenshots`) | `docs/demo/`, `README.md`, `web/screenshots/capture.spec.ts`, `docs/reviews/phase-7b-review.md` | Locally verified, Independently reviewed |
 | P-03 Test and review all code | Engineering practice | Tests + independent reviews + mutation check | `docs/reviews/phase-1-review.md` | Independently reviewed |
 | P-04 Reliability and performance measured, not assumed | Engineering practice | Failure injection with real containers stopped and restarted (ERP, carrier, Redis, Keycloak, Postgres); closed-loop load test; NFR-07 p95 < 200 ms | `tests/failure/test_failure_injection.py`, `scripts/perf/load.py`, `docs/performance/RESULTS.md` | Locally verified (5/5 failure cases; NFR-07 met: p95 109.8 ms on one laptop) |

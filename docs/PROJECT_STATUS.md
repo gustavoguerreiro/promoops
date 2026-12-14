@@ -1,9 +1,10 @@
 # Project Status
 
-Last updated: 2026-12-13 (Phase 7a).
+Last updated: 2026-12-14 (Phase 7b).
 
 ## Current phase
-**Phase 7a (hardening) complete; Phase 7b (portfolio: README, demo and interview material) next.**
+**Phase 7 complete: 7a (hardening) and 7b (portfolio: README, demo and interview material).**
+- **7b:** README rewritten (no AI-assistance section, by Gustavo's decision of 2026-12-14), real dashboard screenshots (`make screenshots`), demo script, scenarios and expected results, interview material. Reviewed by an independent reviewer (`docs/reviews/phase-7b-review.md`, 15 findings, all fixed).
 - **7a:** failure injection, load test, database optimization, two independent whole-repository reviews (`docs/reviews/phase-7a-review.md`), and a clean install from a fresh clone. Locally verified, Independently reviewed, committed.
 - **Phase 6** (6a observability, 6b Kubernetes and GitOps, 6c CI/CD, Terraform and scanning): complete, reviewed and committed. No workflow has run on GitHub yet (not pushed); Terraform is validated only.
 - Phases 1–5 are complete and committed; each slice was independently reviewed.
@@ -59,7 +60,7 @@ Last updated: 2026-12-13 (Phase 7a).
 | `pytest -m live_llm` | **not run**: paid; Gustavo declined for now (2026-12-11) |
 
 ## In progress
-- Phase 7b: README rewrite, demo script and scenarios (drafted in `docs/demo/`), interview material.
+- None.
 
 ## Remaining tasks
 - Open from reviews (documented, not fixed): least-privilege database roles (L-2, now raised by R7S-02 because approvals gate money); durable audit of transport-level rejections (M-1); customer scoping of order reads (R5-03); a read-only ERP account (R5-04); history retention (R5-14); a time-window rate limit (R7S-04).
@@ -77,6 +78,6 @@ Last updated: 2026-12-13 (Phase 7a).
 ADR-0001 (single distribution), ADR-0004 (scope-bound audience instead of RFC 8707), stale-data allocation policy (avoid vs. only flag warehouses with stale data), audit fail-open for reads, repository license.
 
 ## Next recommended action
-1. Phase 7b: README rewrite (after the AI-disclosure decision), final documentation and traceability review.
-2. Gustavo: decide on the README's AI-assistance disclosure (asked before 7b writes it).
+1. Fix L-2 / R7S-02 (per-service database roles) before any real deployment.
+2. Gustavo: review the README and the demo script; run the 5-minute demo once from `docs/demo/DEMO_SCRIPT.md`.
 3. Gustavo: decide whether to push to GitHub (the workflows then run for real); approve (or not) one paid `live_llm` run.

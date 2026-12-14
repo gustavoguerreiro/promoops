@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help bootstrap up seed demo agent reconcile jobs web web-dev obs-up obs-down k8s-validate k8s-up k8s-deploy k8s-smoke k8s-gitops k8s-gitops-demo k8s-down test-failure perf ci-lint tf-validate scan scan-secrets scan-deps scan-config scan-images test-web test test-e2e lint format typecheck check down clean
+.PHONY: help bootstrap up seed demo agent reconcile jobs web web-dev obs-up obs-down k8s-validate k8s-up k8s-deploy k8s-smoke k8s-gitops k8s-gitops-demo k8s-down test-failure perf screenshots ci-lint tf-validate scan scan-secrets scan-deps scan-config scan-images test-web test test-e2e lint format typecheck check down clean
 
 help:
 	@echo "bootstrap  install locked deps, create .env with generated local secrets"
@@ -69,6 +69,10 @@ obs-down:
 # Browser E2E of the dashboard against the running stack (spec 5, FR-5-8). Logs in as the demo users.
 test-web:
 	cd web && npm ci && node --env-file=../.env node_modules/@playwright/test/cli.js test
+
+# README screenshots from the running stack (spec 7b). Each run stores a quote, drafts a PO and adds one pending approval.
+screenshots:
+	cd web && npm ci && node --env-file=../.env node_modules/@playwright/test/cli.js test --config playwright.screenshots.config.ts
 
 test:
 	uv run pytest --cov --cov-report=term-missing:skip-covered

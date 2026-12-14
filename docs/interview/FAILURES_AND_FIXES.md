@@ -47,7 +47,7 @@ Every entry below actually happened in this repository, with the evidence named.
 
 ## D-32: The overview page waited on seven queries in a row (performance, found by the first load test, Phase 7a)
 - **What failed:** under 8 concurrent clients, `GET /api/v1/overview` had a p95 of 277 ms and 43 req/s, against 91 ms for the inventory API on the same stack. The route awaited the alert counts, then the latest run of each job, then one query per integration, one after the other.
-- **Fix:** one `LATERAL` query for the latest run of every job, one loose index scan for the integrations, and `asyncio.gather` for the independent reads. Measured again: p95 124 ms, 93 req/s (`docs/performance/RESULTS.md`).
+- **Fix:** one `LATERAL` query for the latest run of every job, one loose index scan for the integrations, and the overview's reads batched and run sequentially (first with `asyncio.gather`, reverted by R7A-05 because it held five connections). Measured again: p95 124 ms, 93 req/s (`docs/performance/RESULTS.md`).
 - **A first attempt measured worse and was discarded:** a window function over the last 7 days of integration checks took 25.9 ms on the synthetic volume, against 5.1 ms before. Checks run every minute, so the window still held tens of thousands of rows (`docs/performance/DATABASE.md`).
 - **Lesson:** measure before and after, on realistic volume. The plan of the "obvious" rewrite was five times slower than the code it replaced.
 
