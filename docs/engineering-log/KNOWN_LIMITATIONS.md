@@ -112,7 +112,7 @@
 - **Staging values are a target shape:** they render and validate, but use placeholder hosts, account IDs and digests.
 
 ## CI and AWS (Phase 6c)
-- **Workflows on GitHub (since 2026-12-14):** `ci` passed on the first run. `e2e` failed on a Compose difference (beat healthcheck), fixed since. The release workflow is disabled, so the image publishing and promotion path has never run.
+- **Workflows on GitHub (since 2026-12-14):** `ci` and `e2e` pass (since `f689509`). The first `e2e` run failed on a Compose difference (beat healthcheck), since fixed. The release workflow is disabled, so the image publishing and promotion path has never run.
 - **Terraform is validated, not planned or applied.** Placeholder account ID and hosts. The EKS Kubernetes version (`1.34`) and instance types need checking against the account's region before a real plan.
 - **External Secrets and the ingress controller are assumed on the cluster;** their installation is not defined yet.
 - **Promotion pull requests** opened with `GITHUB_TOKEN` do not trigger CI, and the repository must allow Actions to create pull requests. Use a GitHub App token for that step before relying on it (review R6c-05).

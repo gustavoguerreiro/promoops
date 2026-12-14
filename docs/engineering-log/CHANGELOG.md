@@ -3,7 +3,7 @@
 ## 2026-12-14: first workflow runs on GitHub
 - **Pushed** to `github.com/gustavoguerreiro/promoops` (public, renamed from `hitops`). The release workflow is disabled on GitHub, so no image is published.
 - **First run:** `ci` passed. `e2e` failed at `make up`: the runner's Docker Compose refuses `up --wait` when a service has its healthcheck disabled (beat). Docker Compose v5.6.0 locally accepted it.
-- **Fix:** beat now has a real healthcheck (its schedule store must have been written in the last 3 minutes). Verified locally (`healthy`); the GitHub re-run is pending.
+- **Fix:** beat now has a real healthcheck (its schedule store must have been written in the last 3 minutes). Verified locally (`healthy`). GitHub re-run on `f689509`: `ci` passed (728 passed), `e2e` passed (56 passed, 15 skipped; Playwright 10 passed).
 
 ## 2026-12-14: Phase 7b (README, demo and interview material)
 - **Spec:** `specs/features/7b-portfolio.md`.

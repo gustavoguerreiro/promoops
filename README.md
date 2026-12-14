@@ -243,7 +243,7 @@ The chart ([infrastructure/helm/promoops](infrastructure/helm/promoops)) uses de
 - **GitOps:** Argo CD Applications in [infrastructure/gitops](infrastructure/gitops). A change and a rollback were demonstrated on Kind.
 - **AWS:** Terraform modules for the network, EKS, RDS and ElastiCache, ECR and workload identity ([infrastructure/terraform](infrastructure/terraform)), checked with `make tf-validate`.
 - **Scanning:** `make scan` runs gitleaks, pip-audit, npm audit and Trivy. Base images are pinned by digest.
-- **Status on GitHub:** `ci` passed on its first run (2026-12-14). `e2e` failed on that run because of a Docker Compose difference on the runner (beat healthcheck), fixed since. The release workflow is disabled, so no image has been published. Terraform has never been applied.
+- **Status on GitHub (2026-12-14):** both `ci` (728 tests) and `e2e` (56 passed and 15 skipped against the full stack, plus 10 Playwright tests) pass. The first `e2e` run failed on a Docker Compose difference on the runner (beat healthcheck), and the fix is recorded in the changelog. The release workflow is disabled, so no image has been published. Terraform has never been applied.
 
 ## Observability
 
