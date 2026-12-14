@@ -243,7 +243,7 @@ The chart ([infrastructure/helm/promoops](infrastructure/helm/promoops)) uses de
 - **GitOps:** Argo CD Applications in [infrastructure/gitops](infrastructure/gitops). A change and a rollback were demonstrated on Kind.
 - **AWS:** Terraform modules for the network, EKS, RDS and ElastiCache, ECR and workload identity ([infrastructure/terraform](infrastructure/terraform)), checked with `make tf-validate`.
 - **Scanning:** `make scan` runs gitleaks, pip-audit, npm audit and Trivy. Base images are pinned by digest.
-- **Not done:** the workflows have been linted (`make ci-lint`) but have never run on GitHub, and Terraform has never been applied.
+- **Status on GitHub:** `ci` passed on its first run (2026-12-14). `e2e` failed on that run because of a Docker Compose difference on the runner (beat healthcheck), fixed since. The release workflow is disabled, so no image has been published. Terraform has never been applied.
 
 ## Observability
 
@@ -260,7 +260,7 @@ The main ones (full list in [KNOWN_LIMITATIONS.md](docs/engineering-log/KNOWN_LI
 - Refused MCP requests are not in the durable audit table.
 - There is no rate limiting per user or per client.
 - The paid live-LLM test has not been run. Demonstrations use the deterministic scripted provider.
-- CI has never run on GitHub; the AWS environment has never been created.
+- The release workflow is disabled on GitHub; the AWS environment has never been created.
 - Performance figures come from one laptop.
 
 ## Reviews and contributions
@@ -290,5 +290,5 @@ The main ones (full list in [KNOWN_LIMITATIONS.md](docs/engineering-log/KNOWN_LI
 | 3 | Agent orchestration, budgets, cost tracking, deterministic quotes | Done, independently reviewed |
 | 4 | Browser SSO, delegation, PO drafts, human approval, idempotent execution | Done, independently reviewed |
 | 5 | Background jobs, alerts, cache, React dashboard, Playwright | Done, independently reviewed |
-| 6 | Observability; Helm, Kind, Argo CD; GitHub Actions, Terraform, scanning | Done locally, independently reviewed; never run on GitHub or applied to AWS |
+| 6 | Observability; Helm, Kind, Argo CD; GitHub Actions, Terraform, scanning | Done, independently reviewed; CI runs on GitHub; release disabled; never applied to AWS |
 | 7 | Hardening, failure injection, performance (7a); README, demo and interview material (7b) | Done, independently reviewed |

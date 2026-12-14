@@ -6,7 +6,8 @@ Last updated: 2026-12-14 (Phase 7b).
 **Phase 7 complete: 7a (hardening) and 7b (portfolio: README, demo and interview material).**
 - **7b:** README rewritten (no AI-assistance section, by Gustavo's decision of 2026-12-14), real dashboard screenshots (`make screenshots`), demo script, scenarios and expected results, interview material. Reviewed by an independent reviewer (`docs/reviews/phase-7b-review.md`, 15 findings, all fixed).
 - **7a:** failure injection, load test, database optimization, two independent whole-repository reviews (`docs/reviews/phase-7a-review.md`), and a clean install from a fresh clone. Locally verified, Independently reviewed, committed.
-- **Phase 6** (6a observability, 6b Kubernetes and GitOps, 6c CI/CD, Terraform and scanning): complete, reviewed and committed. No workflow has run on GitHub yet (not pushed); Terraform is validated only.
+- **GitHub (2026-12-14):** pushed and public; release workflow disabled. First run: `ci` passed, `e2e` failed on a Compose difference (beat healthcheck), fixed locally, re-run pending.
+- **Phase 6** (6a observability, 6b Kubernetes and GitOps, 6c CI/CD, Terraform and scanning): complete, reviewed and committed. Pushed 2026-12-14 (see above); Terraform is validated only.
 - Phases 1–5 are complete and committed; each slice was independently reviewed.
 - Human review is pending for everything.
 

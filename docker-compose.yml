@@ -374,8 +374,15 @@ services:
     depends_on:
       redis: { condition: service_healthy }
       worker: { condition: service_started }
+    # Beat serves nothing, so the image's HTTP check does not apply. It writes its schedule store every
+    # tick (jobs run every minute): a store untouched for 3 minutes means beat is stuck. A real check also
+    # keeps `up --wait` working on Compose versions that refuse a service with its healthcheck disabled.
     healthcheck:
-      disable: true  # beat only schedules; its health is visible as job_executions rows
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp -maxdepth 1 -name 'celerybeat-schedule*' -mmin -3)\""]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
 
   # Operations dashboard (spec 6a, FR-6a-6): static build behind unprivileged nginx with a strict CSP.
   web:

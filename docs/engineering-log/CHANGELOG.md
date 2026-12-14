@@ -1,5 +1,10 @@
 # Engineering Changelog
 
+## 2026-12-14: first workflow runs on GitHub
+- **Pushed** to `github.com/gustavoguerreiro/promoops` (public, renamed from `hitops`). The release workflow is disabled on GitHub, so no image is published.
+- **First run:** `ci` passed. `e2e` failed at `make up`: the runner's Docker Compose refuses `up --wait` when a service has its healthcheck disabled (beat). Docker Compose v5.6.0 locally accepted it.
+- **Fix:** beat now has a real healthcheck (its schedule store must have been written in the last 3 minutes). Verified locally (`healthy`); the GitHub re-run is pending.
+
 ## 2026-12-14: Phase 7b (README, demo and interview material)
 - **Spec:** `specs/features/7b-portfolio.md`.
 - **README:** rewritten for engineers evaluating the project: disclaimer, problem, architecture, integrations, authentication, approval flow, security, testing, Kubernetes, CI/CD, observability, known limitations, reviews. No AI-assistance section (Gustavo's decision).
